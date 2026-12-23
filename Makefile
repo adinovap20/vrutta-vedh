@@ -14,6 +14,7 @@ serve:
 check:
 	test -f index.html
 	test -f word.html
+	test -f learn.html
 	test -f css/styles.css
 	test -f js/theme.js
 	test -f js/prosody.js
@@ -21,6 +22,7 @@ check:
 	test -f js/kavya.js
 	test -f js/main.js
 	test -f js/word.js
+	test -f js/learn.js
 	@if command -v node >/dev/null 2>&1; then \
 		node --check js/theme.js && \
 		node --check js/prosody.js && \
@@ -28,6 +30,7 @@ check:
 		node --check js/kavya.js && \
 		node --check js/main.js && \
 		node --check js/word.js && \
+		node --check js/learn.js && \
 		node tests/prosody.test.js && \
 		node tests/kavya.test.js; \
 	fi
