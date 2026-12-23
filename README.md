@@ -12,11 +12,11 @@ A pure **HTML, CSS, and JavaScript** web tool for Marathi poets, ghazal writers,
 - **Ambiguity & Āghāta Handling:** Accounts for Marathi prosodic ambiguity around *jodaksharas* (conjuncts), soft conjuncts (*म्ह, न्ह, ल्ह, व्ह*), and rare cross-word *padānta āghāta*. Click any ambiguous word or junction pill to override its reading and re-score instantly.
 - **Word Checker (`word.html`):** Inspect any single Marathi word's *akshara* breakdown and ranked *laghu–guru* candidates.
 - **Learning Guide (`learn.html`):** Concise Marathi guide covering *laghu–guru*, *āghāta*, *yati*, *āvartan*, *aṣṭagaṇa* (*यमाताराजभानसलगा*), and a searchable/filterable dictionary of meters and bahars.
-- **Built-in Meter Database (92 entries):**
-  - 40 *Aksharaganavrutta* (अक्षरगणवृत्ते)
-  - 29 *Ghazal Bahar* (गझल बहर)
-  - 20 *Matravrutta* (मात्रावृत्ते)
-  - 3 *Abhang / Ovi* (छंद / अभंग–ओवी)
+- **Built-in Meter Database (161 entries):**
+  - 83 *Aksharaganavrutta* (अक्षरगणवृत्ते)
+  - 38 *Ghazal Bahar* (गझल बहर)
+  - 34 *Matravrutta* (मात्रावृत्ते)
+  - 6 *Chhand / Abhang–Ovi–Ghanakshari* (छंद / अभंग–ओवी)
   - Plus *Muktachhand* fallback detection
 - **Zero Build Step:** Static HTML/CSS/JS with light/dark theme support and responsive layout, deployed directly on GitHub Pages.
 
@@ -37,7 +37,7 @@ vrutta-vedh/
 │   ├── main.js               # Kavya analyzer UI & override handling
 │   ├── prosody.js            # Akshara splitting & laghu–guru candidate engine
 │   ├── theme.js              # Light/dark theme toggle
-│   ├── vrutta-db.js          # Meter, bahar, and chhand database (92 entries)
+│   ├── vrutta-db.js          # Meter, bahar, and chhand database (161 entries)
 │   └── word.js               # Word checker UI
 ├── tests/
 │   ├── kavya.test.js         # Meter identification tests

@@ -254,4 +254,102 @@ test("performance: 20-line poem with ambiguities analyzes in under 100ms", () =>
   console.log(`  (20-line benchmark: ${elapsed.toFixed(2)} ms)`);
 });
 
+test("identifies newly added Aksharaganavruttas: देवप्रिया, कामदा, विबुधप्रिया, तनुमध्या, वैश्वदेवी, सुवदना, अपरवक्त्र", () => {
+  const { getMeterById } = require("../js/vrutta-db.js");
+
+  // Verify exact gana patterns of key newly added entries
+  assert.equal(getMeterById("tanumadhya").patterns[0], "221122");
+  assert.equal(getMeterById("shashivadana").patterns[0], "111122");
+  assert.equal(getMeterById("kumaralalita").patterns[0], "1211122");
+  assert.equal(getMeterById("samanika").patterns[0], "21212121");
+  assert.equal(getMeterById("kamada").patterns[0], "2121221212");
+  assert.equal(getMeterById("vaishvadevi").patterns[0], "222222122122");
+  assert.equal(getMeterById("suvadana").patterns[0], "22221221111112221112");
+  assert.deepEqual(getMeterById("suvadana").yati, [7, 14]);
+  assert.equal(getMeterById("mattebhavikridita").patterns[0], "11221121211122212212");
+  assert.deepEqual(getMeterById("mattebhavikridita").yati, [13]);
+  assert.deepEqual(getMeterById("aparavaktra").patterns, ["11111121212", "111121121212"]);
+  assert.deepEqual(getMeterById("malabharini").patterns, ["11211212122", "112211212122"]);
+
+  // कामदा (र य ज ग — १० अक्षरे, १६ मात्रा)
+  const kamadaPoem = [
+    "घोर हा नको फार कष्टलों",
+    "वारि शीघ्र संसारयातना",
+    "हे दयानिधे श्रीगजानना",
+  ].join("\n");
+  const resKamada = analyzeKavya(kamadaPoem);
+  assert.equal(resKamada.valid, true);
+  assert.equal(resKamada.topMeters[0].id, "kamada");
+  assert.equal(resKamada.topMeters[0].probability, 100);
+
+  // देवप्रिया (र त म य र — १५ अक्षरे)
+  const devapriyaPoem = [
+    "शुक्रतारा मंदवारा चांदणे पाण्यातुनी",
+    "चंद्र आहे स्वप्न वाहे धुंद या गाण्यातुनी",
+  ].join("\n");
+  const resDevapriya = analyzeKavya(devapriyaPoem);
+  assert.equal(resDevapriya.valid, true);
+  const devapriyaMatch = resDevapriya.topMeters.find((m) => m.id === "devapriya");
+  assert.ok(devapriyaMatch && devapriyaMatch.probability === 100);
+
+  // विबुधप्रिया (र स ज ज भ र — १८ अक्षरे)
+  const resVibudha = analyzeKavya("दीनतारक दुःखहारक शत्रुमारक राम हा");
+  assert.equal(resVibudha.valid, true);
+  assert.equal(resVibudha.topMeters[0].id, "vibudhapriya");
+  assert.equal(resVibudha.topMeters[0].probability, 100);
+});
+
+test("identifies newly added Matravruttas & Chhands: अंजनीगीत, परिलीना, सुखराशी, कोकिळा, उपगीति, मनहरण घनाक्षरी", () => {
+  const { getMeterById } = require("../js/vrutta-db.js");
+
+  assert.deepEqual(getMeterById("dasi").lineMatras, [24]);
+  assert.deepEqual(getMeterById("suryakanta").lineMatras, [27]);
+  assert.deepEqual(getMeterById("vanaharini").lineMatras, [32]);
+  assert.deepEqual(getMeterById("kokila").pairedLineMatras, [26, 16]);
+  assert.deepEqual(getMeterById("upagiti").charanaMatras, [12, 15, 12, 15]);
+  assert.deepEqual(getMeterById("udgiti").charanaMatras, [12, 15, 12, 18]);
+  assert.deepEqual(getMeterById("aryagiti").charanaMatras, [12, 20, 12, 20]);
+
+  // अंजनीगीत (१६–१६–१६–१० मात्रा)
+  const anjanigeet = [
+    "जेथें हिरवळ फार विलसते",
+    "लताद्रुमांची शोभा दिसते",
+    "तेथें फुलपांखरूं पहा हें",
+    "सुंदर बागडतें",
+  ].join("\n");
+  const resAnjani = analyzeKavya(anjanigeet);
+  assert.equal(resAnjani.valid, true);
+  assert.deepEqual(
+    resAnjani.lines.map((l) => l.totalMatras),
+    [16, 16, 16, 10]
+  );
+  assert.equal(resAnjani.topMeters[0].id, "anjanigeet");
+  assert.equal(resAnjani.topMeters[0].probability, 100);
+
+  // परिलीना (२२ मात्रा: ६ + ६ + ६ + ४)
+  const parilina = [
+    "कोणिकडे जादुगरिणि आज सांग धावा",
+    "दडपित कां तरुणमनें चरण हा पडावा",
+  ].join("\n");
+  const resParilina = analyzeKavya(parilina);
+  assert.equal(resParilina.valid, true);
+  assert.equal(resParilina.topMeters[0].id, "parilina");
+  assert.equal(resParilina.topMeters[0].probability, 100);
+
+  // सुखराशी (२८ मात्रा: ६ + ६ + ६ + ६ + ४)
+  const resSukharashi = analyzeKavya("पुसतिल जन रमणि कवण मी म्हणेन केवळ सुखराशी");
+  assert.equal(resSukharashi.valid, true);
+  assert.equal(resSukharashi.lines[0].totalMatras, 28);
+  const sukhaMatch = resSukharashi.topMeters.find((m) => m.id === "sukharashi");
+  assert.ok(sukhaMatch && sukhaMatch.probability === 100);
+
+  // मनहरण घनाक्षरी (३१ अक्षरे: ८ + ८ + ८ + ७, शेवटी गुरु)
+  const ghanakshariLine = "कमल नयन राम परम कृपाळु सदा भक्तजन रक्षण ते नित्य करितात हो";
+  const resGhana = analyzeKavya(ghanakshariLine);
+  assert.equal(resGhana.valid, true);
+  assert.equal(resGhana.lines[0].totalAksharas, 31);
+  assert.equal(resGhana.topMeters[0].id, "manaharana_ghanakshari");
+  assert.equal(resGhana.topMeters[0].probability, 100);
+});
+
 console.log("All kavya tests passed.");

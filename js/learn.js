@@ -99,6 +99,16 @@
         matraPill.className = "meta-pill";
         matraPill.textContent = `मात्रा (चरण): ${m.charanaMatras.map(toMarathiDigits).join("–")}`;
         metaRows.appendChild(matraPill);
+      } else if (m.pairedLineMatras && m.pairedLineMatras.length > 0) {
+        const matraPill = document.createElement("span");
+        matraPill.className = "meta-pill";
+        matraPill.textContent = `मात्रा (ओळी): ${m.pairedLineMatras.map(toMarathiDigits).join("–")}`;
+        metaRows.appendChild(matraPill);
+      } else if (m.matchType === "chhand" && m.aksharaCount) {
+        const akPill = document.createElement("span");
+        akPill.className = "meta-pill";
+        akPill.textContent = `अक्षरे: ${toMarathiDigits(m.aksharaCount)}`;
+        metaRows.appendChild(akPill);
       }
 
       if (m.yati && m.yati.length > 0) {

@@ -623,6 +623,38 @@
       return { matchScore: s, combinedScore: s, yatiRespected: 0, yatiTotal: 0 };
     }
 
+    if (meter.chhandKind === "ghanakshari") {
+      const target = meter.aksharaCount || 31;
+      const diff = Math.abs(ak - target);
+      let s = diff === 0 ? 0.96 : diff === 1 ? 0.72 : Math.max(0, 0.35 - diff * 0.08);
+      let yatiRespected = 0;
+      let yatiTotal = 0;
+      let yatiAdjust = 0;
+      if (meter.yati && meter.yati.length > 0) {
+        for (const y of meter.yati) {
+          if (y < ak) {
+            yatiTotal += 1;
+            if (scan.wordEndAksharas.has(y)) {
+              yatiRespected += 1;
+              yatiAdjust += 0.02;
+            } else {
+              yatiAdjust -= 0.04;
+            }
+          }
+        }
+      }
+      if (meter.requireAntyaGuru && diff <= 1 && scan.weights.length > 0) {
+        if (scan.weights[scan.weights.length - 1] === 2) {
+          s += 0.04;
+        } else {
+          s -= 0.06;
+        }
+      }
+      const matchScore = Math.max(0, Math.min(1, s));
+      const combinedScore = Math.max(0, Math.min(1.03, s + yatiAdjust));
+      return { matchScore, combinedScore, yatiRespected, yatiTotal };
+    }
+
     // Ovi
     const pos = lineIdx % 4;
     let s = 0.2;
@@ -693,6 +725,22 @@
       avgScore += 0.04; // Specificity bonus over generic matra-only meters
     }
 
+    if (meter.stanzaLines) {
+      if (n < meter.stanzaLines || n % meter.stanzaLines !== 0) {
+        avgScore -= 0.25;
+      } else if (meter.id === "kundaliya" && chosenLineScans.length >= 6) {
+        const firstWords = chosenLineScans[0].scan.chosenWords;
+        const lastWords = chosenLineScans[5].scan.chosenWords;
+        const firstWord = firstWords.length > 0 ? firstWords[0].word : "";
+        const lastWord = lastWords.length > 0 ? lastWords[lastWords.length - 1].word : "";
+        if (firstWord && lastWord && firstWord === lastWord) {
+          avgScore += 0.06;
+        } else {
+          avgScore -= 0.08;
+        }
+      }
+    }
+
     if (meter.category === "ghazal") {
       if (structure.hasMatla && !structure.isMonorhymeStanza) avgScore += 0.07;
       if (structure.ghazalRhymeRatio >= 0.5 && !structure.isMonorhymeStanza) avgScore += 0.05;
@@ -705,7 +753,11 @@
       } else if (meter.chhandKind === "motha_abhang") {
         avgScore += structure.abhangRhymeRatio >= 0.5 ? 0.05 : -0.08;
       }
-      if (n < 4) avgScore -= 0.12;
+      if (meter.chhandKind === "ghanakshari") {
+        if (n < 2) avgScore -= 0.04;
+      } else if (n < 4) {
+        avgScore -= 0.12;
+      }
     }
 
     return {
