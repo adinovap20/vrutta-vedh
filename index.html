@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="mr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="वृत्तवेध (vrutta-vedh) — Marathi Ghazal meter (vrutta), matra, and akshara analyzer.">
+  <meta name="color-scheme" content="light dark">
+  <title>वृत्तवेध · vrutta-vedh</title>
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="./" aria-label="वृत्तवेध मुख्य पृष्ठ">
+        <span class="brand-mark" aria-hidden="true">वृ</span>
+        <span class="brand-text">
+          <span class="brand-name">वृत्तवेध</span>
+          <span class="brand-en">vrutta-vedh</span>
+        </span>
+      </a>
+      <button type="button" id="theme-toggle" class="icon-btn" aria-label="रंगथीम बदला" title="Toggle theme">
+        <svg class="icon-sun" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4"></circle>
+          <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"></path>
+        </svg>
+        <svg class="icon-moon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <main class="container">
+    <section class="intro">
+      <h1>मराठी गझल वृत्त, मात्रा व अक्षर विश्लेषक</h1>
+      <p>तुमची गझल किंवा शेर खालील चौकटीत लिहा किंवा पेस्ट करा.</p>
+    </section>
+
+    <section class="card composer" aria-labelledby="composer-label">
+      <div class="card-header">
+        <label id="composer-label" for="ghazal-input" class="card-title">गझल / शेर</label>
+        <span id="live-counts" class="meta-pill">0 ओळी · 0 शब्द</span>
+      </div>
+
+      <form id="ghazal-form" novalidate>
+        <textarea
+          id="ghazal-input"
+          name="ghazal"
+          rows="8"
+          lang="mr"
+          placeholder="उदा.&#10;इथे तुमचा पहिला शेर किंवा गझलेच्या ओळी पेस्ट करा…"
+          spellcheck="false"
+          autocomplete="off"
+        ></textarea>
+
+        <div class="card-footer">
+          <div class="actions">
+            <button type="submit" id="analyze-btn" class="btn btn-primary">
+              <span>विश्लेषण करा</span>
+            </button>
+            <button type="button" id="clear-btn" class="btn btn-ghost">साफ करा</button>
+          </div>
+          <span class="shortcut-hint" aria-hidden="true">
+            <kbd>Ctrl</kbd> + <kbd>Enter</kbd>
+          </span>
+        </div>
+      </form>
+    </section>
+
+    <section id="output-section" class="card output-card" aria-live="polite" hidden>
+      <div class="card-header">
+        <h2 class="card-title">विश्लेषण परिणाम</h2>
+        <span class="status-badge">लवकरच</span>
+      </div>
+      <div class="output-body">
+        <p id="output-message" class="output-message"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>वृत्तवेध (vrutta-vedh)</span>
+      <span class="dot" aria-hidden="true">·</span>
+      <span>MIT License</span>
+    </div>
+  </footer>
+
+  <script src="js/main.js" defer></script>
+</body>
+</html>
