@@ -88,17 +88,28 @@
 
     let ghazalEvenRhymes = 0;
     let ghazalEvenTotal = 0;
+    let ghazalOddRhymes = 0;
+    let ghazalOddTotal = 0;
     if (n >= 4) {
       const targetKey = rhymeKeys[1] || rhymeKeys[0];
-      for (let i = 3; i < n; i += 2) {
-        ghazalEvenTotal += 1;
-        if (linesRhyme(rhymeKeys[i], targetKey)) {
-          ghazalEvenRhymes += 1;
+      for (let i = 2; i < n; i += 1) {
+        if (i % 2 === 1) {
+          ghazalEvenTotal += 1;
+          if (linesRhyme(rhymeKeys[i], targetKey)) {
+            ghazalEvenRhymes += 1;
+          }
+        } else {
+          ghazalOddTotal += 1;
+          if (linesRhyme(rhymeKeys[i], targetKey)) {
+            ghazalOddRhymes += 1;
+          }
         }
       }
     }
     const ghazalRhymeRatio =
       ghazalEvenTotal > 0 ? ghazalEvenRhymes / ghazalEvenTotal : hasMatla ? 0.7 : 0;
+    const isMonorhymeStanza =
+      n >= 4 && ghazalOddTotal > 0 && ghazalOddRhymes === ghazalOddTotal && ghazalRhymeRatio === 1;
 
     let abhangMatches = 0;
     let abhangStanzas = 0;
@@ -128,6 +139,7 @@
       isEvenLines,
       hasMatla,
       ghazalRhymeRatio,
+      isMonorhymeStanza,
       abhangRhymeRatio: abhangStanzas > 0 ? abhangMatches / abhangStanzas : 0,
       oviRhymeRatio: abhangStanzas > 0 ? oviMatches / abhangStanzas : 0,
     };
@@ -359,11 +371,14 @@
   /**
    * Scores a single line scan against a pattern-based meter.
    */
-  function scorePatternLine(meter, scan) {
+  function scorePatternLine(meter, scan, lineIdx = 0) {
     let bestPatternScore = 0;
     const n = scan.weights.length;
+    const targets = meter.isArdhasama
+      ? [meter.compiledPatterns[lineIdx % meter.compiledPatterns.length]]
+      : meter.compiledPatterns;
 
-    for (const target of meter.compiledPatterns) {
+    for (const target of targets) {
       const m = target.length;
       if (n === m) {
         let mismatches = 0;
@@ -475,14 +490,23 @@
    * Scores a Matra Vrutta line with avartan & yati alignment.
    */
   function scoreMatraLine(meter, scan, lineIdx) {
-    let targetMatras = meter.lineMatras[0];
     let bestDiff = Infinity;
+    let usingShortCharana = false;
 
-    for (const tm of meter.lineMatras) {
-      const d = Math.abs(scan.totalMatras - tm);
+    if (meter.lineMatras) {
+      for (const tm of meter.lineMatras) {
+        const d = Math.abs(scan.totalMatras - tm);
+        if (d < bestDiff) {
+          bestDiff = d;
+        }
+      }
+    }
+
+    if (meter.pairedLineMatras) {
+      const pairTarget = meter.pairedLineMatras[lineIdx % meter.pairedLineMatras.length];
+      const d = Math.abs(scan.totalMatras - pairTarget);
       if (d < bestDiff) {
         bestDiff = d;
-        targetMatras = tm;
       }
     }
 
@@ -491,13 +515,24 @@
       const altDiff = Math.abs(scan.totalMatras - altTarget);
       if (altDiff < bestDiff) {
         bestDiff = altDiff;
-        targetMatras = altTarget;
+        usingShortCharana = true;
+      }
+    }
+
+    if (meter.charanaMatras) {
+      const charanaTarget = meter.charanaMatras[lineIdx % meter.charanaMatras.length];
+      const charanaDiff = Math.abs(scan.totalMatras - charanaTarget);
+      if (charanaDiff < bestDiff) {
+        bestDiff = charanaDiff;
+        usingShortCharana = true;
       }
     }
 
     let baseScore = 0;
+    let exactMatch = false;
     if (bestDiff === 0) {
       baseScore = 0.92;
+      exactMatch = true;
     } else if (bestDiff === 1) {
       baseScore = 0.58;
     } else if (bestDiff === 2) {
@@ -508,7 +543,8 @@
 
     // Avartan alignment (check no Guru splits across matra group boundaries)
     let avartanAdjust = 0;
-    if (meter.avartan && bestDiff <= 1) {
+    let avartanPenalty = 0;
+    if (!usingShortCharana && meter.avartan && bestDiff <= 1) {
       let pos = 0;
       let aligned = 0;
       let total = 0;
@@ -521,15 +557,21 @@
       }
       if (total > 0) {
         const ratio = aligned / total;
-        avartanAdjust = ratio >= 0.99 ? 0.06 : -0.06 * (1 - ratio);
+        if (ratio >= 0.99) {
+          avartanAdjust = 0.06;
+        } else {
+          avartanAdjust = -0.06 * (1 - ratio);
+          avartanPenalty = 0.06 * (1 - ratio);
+        }
       }
     }
 
-    // Yati check at matra index
+    // Yati check at matra index (only for full paired-line form)
     let yatiRespected = 0;
     let yatiTotal = 0;
     let yatiAdjust = 0;
-    if (meter.yati && bestDiff <= 1) {
+    let yatiMatchPenalty = 0;
+    if (!usingShortCharana && meter.yati && bestDiff <= 1) {
       for (const y of meter.yati) {
         if (y < scan.totalMatras) {
           yatiTotal += 1;
@@ -537,17 +579,23 @@
             yatiRespected += 1;
             yatiAdjust += 0.04;
           } else if (scan.matraPrefixSums.has(y)) {
-            yatiAdjust += 0.01;
+            yatiAdjust -= 0.02;
+            yatiMatchPenalty += 0.08;
           } else {
-            yatiAdjust -= 0.05;
+            yatiAdjust -= 0.08;
+            yatiMatchPenalty += 0.5 / meter.yati.length;
           }
         }
       }
     }
 
+    const cappedPenalty = Math.min(0.5, yatiMatchPenalty);
+    const matchScore = exactMatch
+      ? Math.max(0, 1.0 - cappedPenalty)
+      : Math.max(0, Math.min(1, baseScore) - cappedPenalty * 0.5);
     const combined = Math.max(0, Math.min(1.02, baseScore + avartanAdjust + yatiAdjust));
     return {
-      matchScore: Math.min(1, baseScore + Math.max(0, avartanAdjust)),
+      matchScore,
       combinedScore: combined,
       yatiRespected,
       yatiTotal,
@@ -565,13 +613,13 @@
           ? meter.charanaAksharas[lineIdx % 4]
           : meter.pairAksharas[lineIdx % 2];
       const diff = Math.abs(ak - target);
-      const s = diff === 0 ? 0.9 : diff === 1 ? 0.65 : Math.max(0, 0.35 - diff * 0.1);
+      const s = diff === 0 ? 1.0 : diff === 1 ? 0.65 : Math.max(0, 0.35 - diff * 0.1);
       return { matchScore: s, combinedScore: s, yatiRespected: 0, yatiTotal: 0 };
     }
 
     if (meter.chhandKind === "lahan_abhang") {
       const diff = Math.abs(ak - 8);
-      const s = diff === 0 ? 0.9 : diff === 1 ? 0.68 : Math.max(0, 0.35 - diff * 0.1);
+      const s = diff === 0 ? 1.0 : diff === 1 ? 0.68 : Math.max(0, 0.35 - diff * 0.1);
       return { matchScore: s, combinedScore: s, yatiRespected: 0, yatiTotal: 0 };
     }
 
@@ -579,9 +627,9 @@
     const pos = lineIdx % 4;
     let s = 0.2;
     if (pos < 3) {
-      s = ak >= 6 && ak <= 9 ? 0.88 : Math.max(0, 0.6 - Math.abs(ak - 7.5) * 0.12);
+      s = ak >= 6 && ak <= 9 ? 1.0 : Math.max(0, 0.6 - Math.abs(ak - 7.5) * 0.12);
     } else {
-      s = ak >= 3 && ak <= 6 ? 0.88 : Math.max(0, 0.6 - Math.abs(ak - 4.5) * 0.15);
+      s = ak >= 3 && ak <= 6 ? 1.0 : Math.max(0, 0.6 - Math.abs(ak - 4.5) * 0.15);
     }
     return { matchScore: s, combinedScore: s, yatiRespected: 0, yatiTotal: 0 };
   }
@@ -605,7 +653,7 @@
       for (const scan of candidates) {
         let res;
         if (meter.matchType === "pattern") {
-          res = scorePatternLine(meter, scan);
+          res = scorePatternLine(meter, scan, i);
         } else if (meter.matchType === "anushtup") {
           res = scoreAnushtupLine(scan, i);
         } else if (meter.matchType === "matra") {
@@ -646,11 +694,11 @@
     }
 
     if (meter.category === "ghazal") {
-      if (structure.hasMatla) avgScore += 0.07;
-      if (structure.ghazalRhymeRatio >= 0.5) avgScore += 0.05;
+      if (structure.hasMatla && !structure.isMonorhymeStanza) avgScore += 0.07;
+      if (structure.ghazalRhymeRatio >= 0.5 && !structure.isMonorhymeStanza) avgScore += 0.05;
       if (!structure.isEvenLines && n > 1) avgScore -= 0.06;
     } else if (meter.category === "aksharaganavrutta") {
-      if (!structure.hasMatla && n >= 2) avgScore += 0.03;
+      if ((!structure.hasMatla || structure.isMonorhymeStanza) && n >= 2) avgScore += 0.03;
     } else if (meter.category === "chhand") {
       if (meter.chhandKind === "ovi") {
         avgScore += structure.oviRhymeRatio >= 0.5 ? 0.06 : -0.15;
@@ -673,17 +721,46 @@
     };
   }
 
+  const DEVANAGARI_DIGITS = ["०", "१", "२", "३", "४", "५", "६", "७", "८", "९"];
+
+  function toMarathiDigits(num) {
+    return String(num)
+      .split("")
+      .map((ch) => (ch >= "0" && ch <= "9" ? DEVANAGARI_DIGITS[Number(ch)] : ch))
+      .join("");
+  }
+
+  function formatLineByGana(scan, meter) {
+    if (!scan || !scan.aksharas || scan.aksharas.length === 0) return "";
+    if (meter.category === "aksharaganavrutta" && scan.aksharas.length >= 6) {
+      const groups = [];
+      for (let i = 0; i < scan.aksharas.length; i += 3) {
+        groups.push(scan.aksharas.slice(i, i + 3).join(" "));
+      }
+      return groups.join(" · ");
+    }
+    return scan.aksharas.join(" ");
+  }
+
   /**
    * Generates Marathi explanation bullets ("इंजिनचे विचारप्रक्रिया") for a candidate meter.
    */
   function buildExplanation(evalRes, structure) {
-    const { meter, exactLines, totalLines, avgMatch, totalYatiRespected, totalYati, aghataResolutions } =
-      evalRes;
+    const {
+      meter,
+      exactLines,
+      totalLines,
+      avgMatch,
+      totalYatiRespected,
+      totalYati,
+      aghataResolutions,
+      chosenLineScans,
+    } = evalRes;
     const reasons = [];
 
     if (meter.id === "muktachhand") {
       reasons.push(
-        `सर्व ${totalLines} ओळींमध्ये कोणत्याही एका निश्चित अक्षरगणवृत्त, बहर किंवा मात्रावृत्ताची सातत्यपूर्ण जुळणी आढळली नाही.`
+        `सर्व ${toMarathiDigits(totalLines)} ओळींमध्ये कोणत्याही एका निश्चित अक्षरगणवृत्त, बहर किंवा मात्रावृत्ताची सातत्यपूर्ण जुळणी आढळली नाही.`
       );
       reasons.push("प्रत्येक ओळीची अक्षरसंख्या व मात्रा रचना स्वतंत्र असल्याने मुक्तछंद अधिक संभाव्य आहे.");
       return reasons;
@@ -691,37 +768,69 @@
 
     const pctMatch = Math.round(avgMatch * 100);
     reasons.push(
-      `${totalLines} पैकी ${exactLines} ओळी ${meter.name} (${meter.categoryLabel}) च्या रचनेशी थेट जुळतात (सरासरी जुळणी ${pctMatch}%).`
+      `${toMarathiDigits(totalLines)} पैकी ${toMarathiDigits(exactLines)} ओळी ${meter.name} (${meter.categoryLabel}) च्या रचनेशी थेट जुळतात (सरासरी जुळणी ${toMarathiDigits(pctMatch)}%).`
     );
 
-    if (meter.ganaInfo) {
+    const firstScan = chosenLineScans && chosenLineScans[0] ? chosenLineScans[0].scan : null;
+    if (meter.matchType === "pattern" && meter.ganaInfo) {
+      const lgStr = firstScan
+        ? firstScan.weights.map((w) => (w === 2 ? "गा" : "ल")).join(" ")
+        : "";
+      const sampleSplit = firstScan ? formatLineByGana(firstScan, meter) : "";
+      reasons.push(
+        `गण / आकृतीबंध: ${meter.ganaInfo}${sampleSplit ? ` — उदा. ओळ १: ${sampleSplit}` : ""}${lgStr && meter.category === "aksharaganavrutta" ? ` (${lgStr})` : ""}.`
+      );
+    } else if (meter.matchType === "matra" && firstScan) {
+      const matrasList = chosenLineScans
+        .map((c) => toMarathiDigits(c.scan.totalMatras))
+        .join("–");
+      reasons.push(`प्रत्येक ओळीतील मात्रा: ${matrasList} (${meter.description}).`);
+    } else if (meter.ganaInfo) {
       reasons.push(`आकृतीबंध: ${meter.ganaInfo}.`);
     }
 
     if (totalYati > 0) {
       if (totalYatiRespected === totalYati) {
-        reasons.push(`सर्व ${totalYati} यतिस्थानांवर शब्दविराम (यति) अचूक पाळला गेला आहे.`);
+        reasons.push(
+          `सर्व ${toMarathiDigits(totalYati)} यतिस्थानांवर शब्दविराम (यति) अचूक पाळला गेला आहे.`
+        );
       } else if (totalYatiRespected > 0) {
         reasons.push(
-          `${totalYati} पैकी ${totalYatiRespected} यतिस्थानांवर शब्दविराम जुळतो; उर्वरित ठिकाणी सौम्य यतिभंग आढळतो.`
+          `${toMarathiDigits(totalYati)} पैकी ${toMarathiDigits(totalYatiRespected)} यतिस्थानांवर शब्दविराम जुळतो; उर्वरित ठिकाणी सौम्य यतिभंग आढळतो.`
         );
       } else {
-        reasons.push("लघु–गुरु क्रम जुळत असला तरी या रचनेत यतिभंग आढळतो.");
+        reasons.push("लघु–गुरु / मात्रा संख्या जुळत असली तरी यतिस्थानावर शब्द पूर्ण न झाल्याने यतिभंग आढळतो.");
       }
+    } else if (meter.optionalYati && meter.optionalYati.length > 0 && meter.category === "aksharaganavrutta") {
+      reasons.push(
+        `या वृत्तात पादान्ते (ओळीच्या शेवटी) मुख्य विराम असून ${meter.optionalYati
+          .map(toMarathiDigits)
+          .join(", ")}व्या अक्षरावर यति ऐच्छिक मानली जाते.`
+      );
     }
 
     if (meter.category === "ghazal") {
-      if (structure.hasMatla) {
-        reasons.push("पहिले दोन चरण (मतला) यमकबद्ध असल्याने गझल बहराला प्राधान्य दिले गेले.");
+      if (structure.hasMatla && !structure.isMonorhymeStanza) {
+        reasons.push("पहिले दोन चरण (मतला) यमकबद्ध व मधली ओळ वेगळी असल्याने गझल बहराला प्राधान्य दिले गेले.");
       }
-      if (structure.isEvenLines && structure.ghazalRhymeRatio >= 0.5) {
+      if (structure.isEvenLines && structure.ghazalRhymeRatio >= 0.5 && !structure.isMonorhymeStanza) {
         reasons.push("सम ओळींमधील काफिया–रदीफ यमकामुळे गझल रचना स्पष्ट होते.");
+      }
+    } else if (meter.category === "aksharaganavrutta") {
+      if (structure.isMonorhymeStanza) {
+        reasons.push(
+          "सर्व ओळींमध्ये सलग यमक (श्लोक रचना) असून गझलेची मतला–रदीफ रचना नसल्याने गझल बहराऐवजी अक्षरगणवृत्ताला प्राधान्य दिले गेले."
+        );
+      } else if (!structure.hasMatla && totalLines >= 2) {
+        reasons.push(
+          "ओळींत गझलचा मतला नसल्याने गझल बहराऐवजी अक्षरगणवृत्ताला प्राधान्य दिले गेले."
+        );
       }
     }
 
     if (aghataResolutions > 0) {
       reasons.push(
-        `${aghataResolutions} ओळींमधील जोडाक्षर आघाताची संदिग्धता या वृत्तानुसार सोडवली गेली (खाली क्लिक करून तुम्ही ती बदलू शकता).`
+        `${toMarathiDigits(aghataResolutions)} ओळींमधील जोडाक्षर आघाताची संदिग्धता या वृत्तानुसार सोडवली गेली (खाली क्लिक करून तुम्ही ती बदलू शकता).`
       );
     }
 
@@ -804,26 +913,23 @@
     };
 
     const pool = [...topEvaluations, muktaEval];
-    const TEMPERATURE = 8.5;
-    const maxS = Math.max(...pool.map((p) => p.avgScore));
-    const exps = pool.map((p) => Math.exp((p.avgScore - maxS) * TEMPERATURE));
-    const sumExp = exps.reduce((a, b) => a + b, 0);
-
     const ranked = pool
-      .map((ev, idx) => ({
+      .map((ev) => ({
         ev,
-        prob: Math.round((exps[idx] / sumExp) * 100),
+        prob:
+          ev.meter.id === "muktachhand"
+            ? Math.min(100, Math.max(0, Math.round(ev.avgScore * 100)))
+            : Math.min(100, Math.max(0, Math.round(ev.avgMatch * 100))),
       }))
-      .sort((a, b) => b.prob - a.prob)
-      .slice(0, 5);
+      .sort((a, b) => {
+        if (b.prob !== a.prob) return b.prob - a.prob;
+        return b.ev.avgScore - a.ev.avgScore;
+      });
 
-    // Adjust rounding so top items sum to 100%
-    const totalPct = ranked.reduce((s, r) => s + r.prob, 0);
-    if (ranked.length > 0 && totalPct !== 100) {
-      ranked[0].prob = Math.max(1, ranked[0].prob + (100 - totalPct));
-    }
+    const filteredRanked = ranked.filter((r) => r.prob > 50).slice(0, 5);
+    const displayRanked = filteredRanked.length > 0 ? filteredRanked : ranked.slice(0, 1);
 
-    const topMeters = ranked.map(({ ev, prob }) => ({
+    const topMeters = displayRanked.map(({ ev, prob }) => ({
       id: ev.meter.id,
       name: ev.meter.name,
       category: ev.meter.category,
@@ -838,7 +944,7 @@
     }));
 
     // Line-by-line details aligned to the #1 candidate
-    const primaryEval = ranked[0].ev;
+    const primaryEval = displayRanked[0].ev;
     const lines = tokenizedLines.map((line, idx) => {
       const chosen = primaryEval.chosenLineScans[idx];
       const scan = chosen.scan;

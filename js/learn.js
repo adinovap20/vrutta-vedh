@@ -16,8 +16,16 @@
       .join("");
   }
 
-  function formatPatternSpaced(weights) {
-    return weights.map((w) => (w === 2 ? "गा" : "ल")).join(" ");
+  function formatPatternGrouped(weights, category) {
+    const tokens = weights.map((w) => (w === 2 ? "गा" : "ल"));
+    if (category === "aksharaganavrutta" && tokens.length >= 6) {
+      const groups = [];
+      for (let i = 0; i < tokens.length; i += 3) {
+        groups.push(tokens.slice(i, i + 3).join(" "));
+      }
+      return groups.join("  ·  ");
+    }
+    return tokens.join(" ");
   }
 
   function renderMeters() {
@@ -86,6 +94,11 @@
         matraPill.className = "meta-pill";
         matraPill.textContent = `मात्रा: ${m.lineMatras.map(toMarathiDigits).join(" / ")}`;
         metaRows.appendChild(matraPill);
+      } else if (m.charanaMatras && m.charanaMatras.length > 0) {
+        const matraPill = document.createElement("span");
+        matraPill.className = "meta-pill";
+        matraPill.textContent = `मात्रा (चरण): ${m.charanaMatras.map(toMarathiDigits).join("–")}`;
+        metaRows.appendChild(matraPill);
       }
 
       if (m.yati && m.yati.length > 0) {
@@ -93,6 +106,11 @@
         yatiPill.className = "meta-pill";
         const unit = m.matchType === "matra" ? "मात्रेवर" : "अक्षरावर";
         yatiPill.textContent = `यति: ${m.yati.map(toMarathiDigits).join(", ")} ${unit}`;
+        metaRows.appendChild(yatiPill);
+      } else if (m.optionalYati && m.optionalYati.length > 0 && m.category === "aksharaganavrutta") {
+        const yatiPill = document.createElement("span");
+        yatiPill.className = "meta-pill";
+        yatiPill.textContent = `यति: पादान्ते (ऐच्छिक ${m.optionalYati.map(toMarathiDigits).join(", ")})`;
         metaRows.appendChild(yatiPill);
       }
 
@@ -103,7 +121,14 @@
       if (m.compiledPatterns && m.compiledPatterns.length > 0) {
         const patEl = document.createElement("div");
         patEl.className = "db-pattern-box";
-        patEl.textContent = formatPatternSpaced(m.compiledPatterns[0]);
+        if (m.isArdhasama && m.compiledPatterns.length >= 2) {
+          patEl.textContent = `विषम: ${formatPatternGrouped(
+            m.compiledPatterns[0],
+            m.category
+          )}  |  सम: ${formatPatternGrouped(m.compiledPatterns[1], m.category)}`;
+        } else {
+          patEl.textContent = formatPatternGrouped(m.compiledPatterns[0], m.category);
+        }
         card.appendChild(patEl);
       }
 

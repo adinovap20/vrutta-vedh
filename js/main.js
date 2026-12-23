@@ -23,8 +23,8 @@
     ghazal: [
       "सावलीनेही मला सोडून जावे शेवटी",
       "हा असा अंधार मी कोठून आणावा तरी",
-      "पावलांनी वाट ही चुकवून नेली दूरवर",
-      "या मनाचा गाव मी कोठे वसावा वाटेवरी",
+      "पावलांनी दाखवू दे वाट सारी चालता",
+      "या मनाचा गाव मी कोठे वसावा तेवरी",
     ].join("\n"),
     bhujangaprayat: [
       "मना सज्जना भक्तिपंथेचि जावे",
@@ -69,7 +69,15 @@
 
   function renderMeters(topMeters) {
     meterList.replaceChildren();
-    topMeters.forEach((m, idx) => {
+    const visibleMeters = topMeters.filter((m) => m.probability > 50);
+    if (visibleMeters.length === 0) {
+      const emptyEl = document.createElement("p");
+      emptyEl.className = "output-message";
+      emptyEl.textContent = "५०% पेक्षा अधिक जुळणी असलेले वृत्त किंवा बहर आढळले नाही.";
+      meterList.appendChild(emptyEl);
+      return;
+    }
+    visibleMeters.forEach((m, idx) => {
       const card = document.createElement("article");
       card.className = idx === 0 ? "meter-card is-primary" : "meter-card";
 

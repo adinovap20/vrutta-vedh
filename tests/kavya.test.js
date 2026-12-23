@@ -14,14 +14,63 @@ function test(name, fn) {
   }
 }
 
-test("vrutta-db loads all categories cleanly", () => {
+test("vrutta-db loads all categories cleanly and passes structural integrity", () => {
   const meters = getMeters();
-  assert.ok(meters.length >= 40, `Expected >=40 meters, got ${meters.length}`);
+  assert.ok(meters.length >= 90, `Expected >=90 meters, got ${meters.length}`);
   const categories = new Set(meters.map((m) => m.category));
   assert.ok(categories.has("aksharaganavrutta"));
   assert.ok(categories.has("ghazal"));
   assert.ok(categories.has("matravrutta"));
   assert.ok(categories.has("chhand"));
+
+  const ids = new Set();
+  for (const m of meters) {
+    assert.ok(m.id && !ids.has(m.id), `Duplicate or missing id: ${m.id}`);
+    ids.add(m.id);
+    assert.ok(m.name && m.description, `Missing name/description on ${m.id}`);
+
+    if (m.matchType === "pattern") {
+      assert.ok(Array.isArray(m.patterns) && m.patterns.length > 0, `Missing patterns on ${m.id}`);
+      for (const pat of m.patterns) {
+        assert.match(pat, /^[12]+$/, `Invalid pattern chars in ${m.id}: ${pat}`);
+      }
+      if (!m.isArdhasama && m.yati) {
+        const minLen = Math.min(...m.patterns.map((p) => p.length));
+        for (const y of m.yati) {
+          assert.ok(y > 0 && y < minLen, `Invalid yati ${y} for ${m.id} (len ${minLen})`);
+        }
+      }
+    }
+  }
+});
+
+test("verified fixes for शिखरिणी, नववधू, चंद्रकान्त, हजज अखरब, मुजारे अखरब, आर्या", () => {
+  const { getMeterById } = require("../js/vrutta-db.js");
+
+  const shikharini = getMeterById("shikharini");
+  assert.deepEqual(shikharini.yati, [6]);
+
+  const navavadhu = getMeterById("navavadhu");
+  assert.deepEqual(navavadhu.lineMatras, [16]);
+  assert.deepEqual(navavadhu.yati, [10]);
+
+  const chandrakant = getMeterById("chandrakant");
+  assert.deepEqual(chandrakant.lineMatras, [26]);
+  assert.deepEqual(chandrakant.yati, [8, 16]);
+
+  const hazajAkhrab = getMeterById("hazaj_musamman_akhrab");
+  assert.equal(hazajAkhrab.patterns[0], "22112222211222");
+  assert.equal(hazajAkhrab.patterns[0].length, 14);
+
+  const muzare = getMeterById("muzare_musamman_akhrab");
+  assert.equal(muzare.patterns[0], "22121222212122");
+  assert.equal(muzare.patterns[0].length, 14);
+
+  const muzareMakfuf = getMeterById("muzare_musamman_akhrab_makfuf_mahzuf");
+  assert.equal(muzareMakfuf.patterns[0], "22121211221212");
+
+  const mothaAbhang = getMeterById("motha_abhang");
+  assert.equal(mothaAbhang.name, "मोठा अभंग");
 });
 
 test("identifies भुजंगप्रयात (Aksharaganavrutta) with high probability and yati", () => {
@@ -35,26 +84,26 @@ test("identifies भुजंगप्रयात (Aksharaganavrutta) with high
   const res = analyzeKavya(poem);
   assert.equal(res.valid, true);
   assert.equal(res.lineCount, 4);
-  const topNames = res.topMeters.slice(0, 2).map((m) => m.id);
-  assert.ok(
-    topNames.includes("bhujangaprayat"),
-    `Expected bhujangaprayat in top 2, got ${topNames.join(", ")}`
-  );
+  assert.equal(res.topMeters[0].id, "bhujangaprayat");
+  assert.equal(res.topMeters[0].probability, 100);
+  assert.ok(res.topMeters.every((m) => m.probability > 50));
   assert.ok(res.topMeters[0].explanation.length >= 2);
 });
 
-test("identifies गझल (रमल मुसम्मन मखबून) with matla & kafiya cues", () => {
+test("identifies गझल (रमल मुसम्मन महजूफ) with matla & kafiya cues", () => {
   const ghazal = [
     "सावलीनेही मला सोडून जावे शेवटी",
     "हा असा अंधार मी कोठून आणावा तरी",
-    "पावलांनी वाट ही चुकवून नेली दूरवर",
-    "या मनाचा गाव मी कोठे वसावा वाटेवरी",
+    "पावलांनी दाखवू दे वाट सारी चालता",
+    "या मनाचा गाव मी कोठे वसावा तेवरी",
   ].join("\n");
 
   const res = analyzeKavya(ghazal);
   assert.equal(res.valid, true);
   assert.equal(res.topMeters[0].category, "ghazal");
-  assert.ok(res.topMeters[0].probability >= 30);
+  assert.equal(res.topMeters[0].id, "ramal_musamman_mahzuf");
+  assert.equal(res.topMeters[0].probability, 100);
+  assert.ok(res.topMeters.every((m) => m.probability > 50));
 });
 
 test("identifies दिंडी (Matra Vrutta: 19 matras)", () => {
@@ -69,6 +118,8 @@ test("identifies दिंडी (Matra Vrutta: 19 matras)", () => {
   assert.equal(res.lines[1].totalMatras, 19);
   const topIds = res.topMeters.slice(0, 2).map((m) => m.id);
   assert.ok(topIds.includes("dindi"), `Expected dindi in top 2, got ${topIds.join(", ")}`);
+  const dindiMatch = res.topMeters.find((m) => m.id === "dindi");
+  assert.equal(dindiMatch.probability, 100);
 });
 
 test("identifies अभंग (Chhand)", () => {
@@ -122,6 +173,66 @@ test("cross-word āghāta junction is detected and manual override updates matra
   assert.equal(satyaWord.isAmbiguous, true);
   const satyaAlt = analyzeKavya(satyaLine, { [satyaWord.siteId]: 1 });
   assert.deepEqual(satyaAlt.lines[0].words[0].weights, [1, 1]);
+});
+
+test("identifies आर्या (12-18-12-15 matras) and गीति (12-18-12-18 matras)", () => {
+  const aarya = [
+    "ती तातास म्हणे कच",
+    "गुरुभक्त साधू कुलीन कार्यकर",
+    "परि त्यास सोडिले जळ",
+    "जळ सोडूं मजही आर्यकर",
+  ].join("\n");
+
+  const resAarya = analyzeKavya(aarya);
+  assert.equal(resAarya.valid, true);
+  assert.deepEqual(
+    resAarya.lines.map((l) => l.totalMatras),
+    [12, 18, 12, 15]
+  );
+  const topAarya = resAarya.topMeters.slice(0, 2).map((m) => m.id);
+  assert.ok(topAarya.includes("aarya"), `Expected aarya in top 2, got ${topAarya.join(", ")}`);
+  assert.equal(resAarya.topMeters.find((m) => m.id === "aarya").probability, 100);
+
+  const geeti = [
+    "सुश्लोक वामनाचा",
+    "अभंगवाणी प्रसिद्ध तुकयाची",
+    "ओवी ज्ञानेशाची",
+    "किंवा आर्या मयूरपंतांची",
+  ].join("\n");
+
+  const resGeeti = analyzeKavya(geeti);
+  assert.equal(resGeeti.valid, true);
+  assert.deepEqual(
+    resGeeti.lines.map((l) => l.totalMatras),
+    [12, 18, 12, 18]
+  );
+  const topGeeti = resGeeti.topMeters.slice(0, 2).map((m) => m.id);
+  assert.ok(topGeeti.includes("geeti"), `Expected geeti in top 2, got ${topGeeti.join(", ")}`);
+});
+
+test("doha does not match 100% on 12+12 मुजारे मुसम्मन अखरब lines, while real doha matches 100%", () => {
+  // 221 2122 221 2122 (24 matras, but split 12+12 so matra 13 falls inside a Guru)
+  const muzare = [
+    "पाहून वाट सारी थांबून राहिले मी",
+    "सोडून गाव सारे जाऊन बोलली ती",
+  ].join("\n");
+
+  const resMuzare = analyzeKavya(muzare);
+  assert.equal(resMuzare.valid, true);
+  const muzareTop = resMuzare.topMeters.find((m) => m.id === "muzare_musamman_akhrab");
+  assert.ok(muzareTop && muzareTop.probability === 100, "Expected muzare_musamman_akhrab at 100%");
+  const falseDoha = resMuzare.topMeters.find((m) => m.id === "doha");
+  assert.equal(falseDoha, undefined, "Expected doha to be filtered out (<= 50%) on 12+12 line");
+
+  // Real Doha: 13 + 11 matras with word break at 13
+  const realDoha = [
+    "ऐसी बानी बोलिये मन का आपा खोय",
+    "औरन को शीतल करे आपहु शीतल होय",
+  ].join("\n");
+  const resDoha = analyzeKavya(realDoha);
+  assert.equal(resDoha.valid, true);
+  const dohaMatch = resDoha.topMeters.find((m) => m.id === "doha");
+  assert.ok(dohaMatch && dohaMatch.probability === 100, "Expected real doha to match at 100%");
 });
 
 test("performance: 20-line poem with ambiguities analyzes in under 100ms", () => {

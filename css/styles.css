@@ -1064,6 +1064,17 @@ kbd {
   font-size: 0.82rem !important;
 }
 
+.concept-card code {
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  padding: 0.08rem 0.35rem;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--accent);
+}
+
 .concept-list {
   margin: 0;
   padding-left: 1.15rem;
