@@ -13,6 +13,16 @@ serve:
 
 check:
 	test -f index.html
+	test -f word.html
 	test -f css/styles.css
+	test -f js/theme.js
+	test -f js/prosody.js
 	test -f js/main.js
-	@if command -v node >/dev/null 2>&1; then node --check js/main.js; fi
+	test -f js/word.js
+	@if command -v node >/dev/null 2>&1; then \
+		node --check js/theme.js && \
+		node --check js/prosody.js && \
+		node --check js/main.js && \
+		node --check js/word.js && \
+		node tests/prosody.test.js; \
+	fi
