@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="वृत्तवेध (vrutta-vedh) — Marathi Ghazal meter (vrutta), matra, and akshara analyzer.">
+  <meta name="description" content="वृत्तवेध (vrutta-vedh) — Marathi Kavya, Ghazal, Matra Vrutta, and Akshara analyzer.">
   <meta name="color-scheme" content="light dark">
-  <title>वृत्तवेध · vrutta-vedh</title>
+  <title>काव्य विश्लेषण · वृत्तवेध</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="stylesheet" href="css/styles.css">
 </head>
@@ -21,7 +21,7 @@
       </a>
       <div class="header-right">
         <nav class="site-nav" aria-label="मुख्य नेव्हिगेशन">
-          <a class="nav-link is-active" href="./" aria-current="page">गझल</a>
+          <a class="nav-link is-active" href="./" aria-current="page">काव्य</a>
           <a class="nav-link" href="word.html">शब्द तपासणी</a>
         </nav>
 
@@ -40,13 +40,13 @@
 
   <main class="container">
     <section class="intro">
-      <h1>मराठी गझल वृत्त, मात्रा व अक्षर विश्लेषक</h1>
-      <p>तुमची गझल किंवा शेर खालील चौकटीत लिहा किंवा पेस्ट करा.</p>
+      <h1>मराठी काव्य वृत्त, मात्रा व बहर विश्लेषक</h1>
+      <p>तुमची गझल, कविता, मात्रावृत्त, अभंग किंवा श्लोक खालील चौकटीत लिहा किंवा पेस्ट करा.</p>
     </section>
 
     <section class="card composer" aria-labelledby="composer-label">
       <div class="card-header">
-        <label id="composer-label" for="ghazal-input" class="card-title">गझल / शेर</label>
+        <label id="composer-label" for="ghazal-input" class="card-title">काव्य / गझल / कविता</label>
         <span id="live-counts" class="meta-pill">0 ओळी · 0 शब्द</span>
       </div>
 
@@ -54,12 +54,20 @@
         <textarea
           id="ghazal-input"
           name="ghazal"
-          rows="8"
+          rows="7"
           lang="mr"
-          placeholder="उदा.&#10;इथे तुमचा पहिला शेर किंवा गझलेच्या ओळी पेस्ट करा…"
+          placeholder="उदा.&#10;इथे तुमची गझल, कविता किंवा कडवे पेस्ट करा…"
           spellcheck="false"
           autocomplete="off"
         ></textarea>
+
+        <div class="example-row" aria-label="नमुना काव्य">
+          <span class="example-label">नमुने:</span>
+          <button type="button" class="example-chip" data-sample="ghazal">गझल (रमल)</button>
+          <button type="button" class="example-chip" data-sample="bhujangaprayat">भुजंगप्रयात</button>
+          <button type="button" class="example-chip" data-sample="dindi">दिंडी (मात्रावृत्त)</button>
+          <button type="button" class="example-chip" data-sample="abhang">अभंग</button>
+        </div>
 
         <div class="card-footer">
           <div class="actions">
@@ -77,11 +85,40 @@
 
     <section id="output-section" class="card output-card" aria-live="polite" hidden>
       <div class="card-header">
-        <h2 class="card-title">विश्लेषण परिणाम</h2>
-        <span class="status-badge">लवकरच</span>
+        <h2 class="card-title">संभाव्य वृत्त व विश्लेषण</h2>
+        <span id="kavya-summary-badge" class="status-badge"></span>
       </div>
-      <div class="output-body">
+
+      <div id="kavya-error-box" class="output-body" hidden>
         <p id="output-message" class="output-message"></p>
+      </div>
+
+      <div id="kavya-result-box" class="output-body" hidden>
+        <div class="result-block">
+          <div class="result-block-head">
+            <h3 class="result-heading">संभाव्य वृत्ते / बहर (पूर्ण काव्यावरून)</h3>
+            <span id="kavya-meta-pill" class="meta-pill"></span>
+          </div>
+          <div id="meter-list" class="meter-list"></div>
+        </div>
+
+        <div class="result-block">
+          <div class="result-block-head">
+            <h3 class="result-heading">इंजिनची विचारप्रक्रिया (का निवडले?)</h3>
+          </div>
+          <ul id="explanation-list" class="explanation-list"></ul>
+        </div>
+
+        <div class="result-block">
+          <div class="result-block-head">
+            <h3 class="result-heading">ओळीनुसार लघु–गुरु व आघात तपासणी</h3>
+            <div class="result-head-actions">
+              <button type="button" id="reset-overrides-btn" class="btn-link" hidden>बदल रीसेट करा</button>
+              <span class="meta-pill">संदिग्ध शब्दावर क्लिक करून निवडा</span>
+            </div>
+          </div>
+          <div id="line-list" class="line-list"></div>
+        </div>
       </div>
     </section>
   </main>
@@ -95,6 +132,9 @@
   </footer>
 
   <script src="js/theme.js" defer></script>
+  <script src="js/prosody.js" defer></script>
+  <script src="js/vrutta-db.js" defer></script>
+  <script src="js/kavya.js" defer></script>
   <script src="js/main.js" defer></script>
 </body>
 </html>

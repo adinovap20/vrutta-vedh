@@ -423,6 +423,8 @@
   return {
     normalizeWord,
     segmentAksharas,
+    splitConjunctHead,
+    getIntrinsicWeight,
     analyzeWord,
   };
 });
