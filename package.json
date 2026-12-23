@@ -1,0 +1,17 @@
+{
+  "name": "vrutta-vedh",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Marathi prosody analyzer and zero-dependency MCP server for metrically accurate Marathi ghazal composition.",
+  "bin": {
+    "vrutta-vedh-mcp": "./mcp/server.js"
+  },
+  "scripts": {
+    "mcp": "node mcp/server.js",
+    "test": "node tests/prosody.test.js && node tests/kavya.test.js && node tests/mcp.test.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "license": "MIT"
+}

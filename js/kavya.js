@@ -1485,11 +1485,7 @@
     return reasons;
   }
 
-  /**
-   * Main entry point: analyzes a full Marathi kavya and returns probabilistic meter rankings
-   * plus interactive line-by-line scansion.
-   */
-  function analyzeKavya(rawText, overrides = {}) {
+  function prepareKavyaLines(rawText, overrides = {}) {
     if (typeof rawText !== "string" || !rawText.trim()) {
       return {
         valid: false,
@@ -1522,8 +1518,95 @@
     const lineScansList = tokenizedLines.map((line, idx) =>
       buildLineScans(idx, line.words, wordCache, overrides)
     );
-
     const structure = extractStructure(tokenizedLines);
+
+    return {
+      valid: true,
+      tokenizedLines,
+      lineScansList,
+      structure,
+    };
+  }
+
+  function formatEvaluationResult(ev, prob, tokenizedLines, structure) {
+    const diag = buildMeterDiagnostics(ev, tokenizedLines, structure);
+    return {
+      id: ev.meter.id,
+      name: ev.meter.name,
+      category: ev.meter.category,
+      categoryLabel: ev.meter.categoryLabel,
+      probability: prob,
+      avgMatch: Math.round(ev.avgMatch * 100),
+      exactLines: ev.exactLines,
+      totalLines: ev.totalLines,
+      ganaInfo: ev.meter.ganaInfo || "",
+      description: ev.meter.description || "",
+      explanation: buildExplanation(ev, structure),
+      ruleSummary: diag.ruleSummary,
+      matchPoints: diag.matchPoints,
+      mismatchPoints: diag.mismatchPoints,
+      matchedLineCount: diag.matchedLineCount,
+      unmatchedLineCount: diag.unmatchedLineCount,
+      lines: diag.lines,
+    };
+  }
+
+  function normalizeTargetMeter(meterOrId) {
+    if (!meterOrId) return null;
+    if (typeof meterOrId === "string") {
+      return VruttaDB.getMeterById(meterOrId);
+    }
+    const meter = { ...meterOrId };
+    if (!meter.categoryLabel) {
+      meter.categoryLabel = VruttaDB.CATEGORY_LABELS[meter.category] || meter.category || "गझल बहर";
+    }
+    if (meter.matchType === "pattern" && !meter.compiledPatterns && Array.isArray(meter.patterns)) {
+      meter.compiledPatterns = meter.patterns.map((p) => VruttaDB.compilePattern(p));
+    }
+    return meter;
+  }
+
+  /**
+   * Analyzes text directly against one specified meter or custom pattern object.
+   */
+  function analyzeForMeter(rawText, meterOrId, overrides = {}) {
+    const meter = normalizeTargetMeter(meterOrId);
+    if (!meter) {
+      return {
+        valid: false,
+        error: "दिलेले वृत्त किंवा बहर सापडले नाही.",
+      };
+    }
+
+    const prep = prepareKavyaLines(rawText, overrides);
+    if (!prep.valid) return prep;
+
+    const { tokenizedLines, lineScansList, structure } = prep;
+    const ev = evaluateMeter(meter, lineScansList, structure);
+    const prob = Math.min(100, Math.max(0, Math.round(ev.avgMatch * 100)));
+    const result = formatEvaluationResult(ev, prob, tokenizedLines, structure);
+    const totalWords = tokenizedLines.reduce((s, l) => s + l.words.length, 0);
+
+    return {
+      valid: true,
+      lineCount: tokenizedLines.length,
+      wordCount: totalWords,
+      overrideCount: Object.keys(overrides).length,
+      structure,
+      meter: result,
+      lines: result.lines,
+    };
+  }
+
+  /**
+   * Main entry point: analyzes a full Marathi kavya and returns probabilistic meter rankings
+   * plus interactive line-by-line scansion.
+   */
+  function analyzeKavya(rawText, overrides = {}) {
+    const prep = prepareKavyaLines(rawText, overrides);
+    if (!prep.valid) return prep;
+
+    const { tokenizedLines, lineScansList, structure } = prep;
     const meters = VruttaDB.getMeters();
     const evaluations = meters.map((m) => evaluateMeter(m, lineScansList, structure));
 
@@ -1586,31 +1669,12 @@
         prob: Math.min(100, Math.max(0, Math.round(ev.avgMatch * 100))),
       }));
 
-    const formatMeterResult = ({ ev, prob }) => {
-      const diag = buildMeterDiagnostics(ev, tokenizedLines, structure);
-      return {
-        id: ev.meter.id,
-        name: ev.meter.name,
-        category: ev.meter.category,
-        categoryLabel: ev.meter.categoryLabel,
-        probability: prob,
-        avgMatch: Math.round(ev.avgMatch * 100),
-        exactLines: ev.exactLines,
-        totalLines: ev.totalLines,
-        ganaInfo: ev.meter.ganaInfo || "",
-        description: ev.meter.description || "",
-        explanation: buildExplanation(ev, structure),
-        ruleSummary: diag.ruleSummary,
-        matchPoints: diag.matchPoints,
-        mismatchPoints: diag.mismatchPoints,
-        matchedLineCount: diag.matchedLineCount,
-        unmatchedLineCount: diag.unmatchedLineCount,
-        lines: diag.lines,
-      };
-    };
-
-    const topMeters = displayRanked.map(formatMeterResult);
-    const nearMissMeters = nearMissRanked.map(formatMeterResult);
+    const topMeters = displayRanked.map(({ ev, prob }) =>
+      formatEvaluationResult(ev, prob, tokenizedLines, structure)
+    );
+    const nearMissMeters = nearMissRanked.map(({ ev, prob }) =>
+      formatEvaluationResult(ev, prob, tokenizedLines, structure)
+    );
 
     // Line-by-line details aligned to the #1 candidate
     const lines = topMeters[0].lines;
@@ -1633,5 +1697,6 @@
   return {
     tokenizeLine,
     analyzeKavya,
+    analyzeForMeter,
   };
 });
