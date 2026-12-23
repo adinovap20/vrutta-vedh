@@ -342,6 +342,26 @@
         }
       }
 
+      // Build easy-to-understand per-akshara weight reasons before splitting conjuncts
+      const reasons = aksharaObjs.map((akObj, i) => {
+        const w = weights[i];
+        const next = i < aksharaObjs.length - 1 ? aksharaObjs[i + 1] : null;
+        if (aghataAt.has(i) && next) {
+          return `पुढील ‘${next.text}’ जोडाक्षराचा आघात पडून उच्चार लांबतो, म्हणून गुरू (गा = २ मात्रा).`;
+        }
+        if (next && next.hasConjunct && intrinsics[i].weight === 1 && !aghataAt.has(i)) {
+          const softNote =
+            next.conjunctType === "soft-aspirate"
+              ? `पुढील ‘${next.text}’ हे मृदू जोडाक्षर असल्याने`
+              : `पुढील ‘${next.text}’ जोडाक्षराचा आघात न मानल्यामुळे`;
+          return `${intrinsics[i].reason} आहे व ${softNote} लघू (ल = १ मात्रा).`;
+        }
+        if (next && next.hasConjunct && intrinsics[i].weight === 2 && next.conjunctType !== "soft-aspirate") {
+          return `${intrinsics[i].reason} व पुढील जोडाक्षरामुळे गुरू (गा = २ मात्रा).`;
+        }
+        return `${intrinsics[i].reason} असल्यामुळे ${w === 2 ? "गुरू (गा = २ मात्रा)" : "लघू (ल = १ मात्रा)"}.`;
+      });
+
       // Apply prosodic conjunct splitting (like matra) where syllable closes on preceding akshara
       for (let i = 0; i < aksharaObjs.length - 1; i += 1) {
         const next = aksharaObjs[i + 1];
@@ -365,6 +385,7 @@
       rawCandidates.push({
         aksharas: candAksharas,
         weights,
+        reasons,
         patternLg,
         patternNums,
         matraCount,
@@ -396,6 +417,7 @@
         label,
         aksharas: cand.aksharas,
         weights: cand.weights,
+        reasons: cand.reasons,
         patternLg: cand.patternLg,
         patternNums: cand.patternNums,
         matraCount: cand.matraCount,

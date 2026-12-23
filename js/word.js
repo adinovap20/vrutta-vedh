@@ -82,12 +82,22 @@
       const pairsRow = document.createElement("div");
       pairsRow.className = "lg-pairs";
 
+      const detailBox = document.createElement("div");
+      detailBox.className = "inline-detail-box";
+      detailBox.hidden = true;
+
       cand.aksharas.forEach((akTextVal, idx) => {
         const w = cand.weights[idx];
         const isGuru = w === 2;
+        const reason =
+          (cand.reasons && cand.reasons[idx]) ||
+          (isGuru ? "दीर्घ उच्चार असल्याने गुरू (गा = २ मात्रा)." : "ह्रस्व उच्चार असल्याने लघू (ल = १ मात्रा).");
 
-        const pair = document.createElement("div");
-        pair.className = "lg-pair";
+        const pair = document.createElement("button");
+        pair.type = "button";
+        pair.className = "lg-pair is-clickable";
+        pair.setAttribute("aria-expanded", "false");
+        pair.title = "स्पष्टीकरण पाहण्यासाठी क्लिक करा";
 
         const akText = document.createElement("span");
         akText.className = "lg-akshara";
@@ -99,6 +109,23 @@
 
         pair.appendChild(akText);
         pair.appendChild(weightBadge);
+
+        pair.addEventListener("click", () => {
+          const wasActive = pair.classList.contains("is-selected");
+          for (const sib of pairsRow.querySelectorAll(".lg-pair")) {
+            sib.classList.remove("is-selected");
+            sib.setAttribute("aria-expanded", "false");
+          }
+          if (wasActive) {
+            detailBox.hidden = true;
+            return;
+          }
+          pair.classList.add("is-selected");
+          pair.setAttribute("aria-expanded", "true");
+          detailBox.hidden = false;
+          detailBox.textContent = `‘${akTextVal}’ (${toMarathiDigits(idx + 1)}वे अक्षर): ${reason}`;
+        });
+
         pairsRow.appendChild(pair);
       });
 
@@ -108,6 +135,7 @@
 
       card.appendChild(top);
       card.appendChild(pairsRow);
+      card.appendChild(detailBox);
       card.appendChild(noteEl);
       candidateList.appendChild(card);
     }

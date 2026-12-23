@@ -251,6 +251,7 @@
           for (const applyJunc of juncOptions) {
             const wAksharas = cand.aksharas.slice();
             const wWeights = cand.weights.slice();
+            const wReasons = (cand.reasons || []).slice();
             let jPrior = 1.0;
             const notes = state.aghataNotes.slice();
 
@@ -266,6 +267,8 @@
               if (split) {
                 wWeights[wWeights.length - 1] = 2;
                 wAksharas[wAksharas.length - 1] += split.head;
+                wReasons[wReasons.length - 1] =
+                  `पुढील ‘${junc.rightWord}’ शब्दाच्या सुरुवातीच्या जोडाक्षराचा पदान्त आघात मानल्यामुळे गुरू (गा = २ मात्रा).`;
                 pendingRightTrim = split.head.length;
                 jPrior = 0.25;
                 juncApplied = true;
@@ -305,10 +308,13 @@
                 candidateCount: anal.candidates.length,
                 aksharas: wAksharas,
                 weights: wWeights,
+                reasons: wReasons,
                 candidates: anal.candidates.map((c) => ({
                   patternLg: c.patternLg,
                   weights: c.weights,
                   aksharas: c.aksharas,
+                  reasons: c.reasons || [],
+                  note: c.note || "",
                 })),
               },
             ]);
@@ -794,6 +800,596 @@
     return scan.aksharas.join(" ");
   }
 
+  function formatWeightWord(w) {
+    return w === 2 ? "गा (गुरू)" : "ल (लघू)";
+  }
+
+  function pickClosestPattern(meter, scan, lineIdx) {
+    const targets = meter.isArdhasama
+      ? [meter.compiledPatterns[lineIdx % meter.compiledPatterns.length]]
+      : meter.compiledPatterns;
+    let bestTarget = targets[0];
+    let bestScore = -1;
+    for (const target of targets) {
+      const m = target.length;
+      const n = scan.weights.length;
+      const minLen = Math.min(n, m);
+      let matches = 0;
+      for (let i = 0; i < minLen; i += 1) {
+        if (scan.weights[i] === target[i]) matches += 1;
+      }
+      const s = matches / Math.max(n, m) - Math.abs(n - m) * 0.14;
+      if (s > bestScore) {
+        bestScore = s;
+        bestTarget = target;
+      }
+    }
+    return bestTarget;
+  }
+
+  function getMatraLineTarget(meter, scan, lineIdx) {
+    const candidates = [];
+    if (meter.lineMatras) {
+      for (const tm of meter.lineMatras) {
+        candidates.push({ target: tm, shortMode: false });
+      }
+    }
+    if (meter.pairedLineMatras) {
+      candidates.push({
+        target: meter.pairedLineMatras[lineIdx % meter.pairedLineMatras.length],
+        shortMode: false,
+      });
+    }
+    if (meter.alternatingCharanaMatras) {
+      candidates.push({
+        target: meter.alternatingCharanaMatras[lineIdx % 2],
+        shortMode: true,
+      });
+    }
+    if (meter.charanaMatras) {
+      candidates.push({
+        target: meter.charanaMatras[lineIdx % meter.charanaMatras.length],
+        shortMode: true,
+      });
+    }
+    let best = candidates[0] || { target: scan.totalMatras, shortMode: false };
+    let bestDiff = Infinity;
+    for (const c of candidates) {
+      const d = Math.abs(scan.totalMatras - c.target);
+      if (d < bestDiff) {
+        bestDiff = d;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function buildLineDiagnostics(meter, chosen, lineIdx, rawText, totalLines) {
+    const scan = chosen.scan;
+    const matchPercent = Math.round(chosen.matchScore * 100);
+    const matchReasons = [];
+    const mismatchReasons = [];
+    const yatiChecks = [];
+    const avartanChecks = [];
+    let aksharaChecks = null;
+    let expectedLabel = "";
+    const actualLabel = `${toMarathiDigits(scan.totalAksharas)} अक्षरे · ${toMarathiDigits(
+      scan.totalMatras
+    )} मात्रा`;
+
+    if (meter.id === "muktachhand") {
+      matchReasons.push(
+        "ओळीची लय व शब्दरचना कडक गण–मात्रा बंधनाशिवाय भावानुसारी मोकळी आहे."
+      );
+      return {
+        lineIndex: lineIdx,
+        rawText,
+        aksharas: scan.aksharas,
+        weights: scan.weights,
+        totalAksharas: scan.totalAksharas,
+        totalMatras: scan.totalMatras,
+        words: scan.chosenWords,
+        junctions: scan.chosenJunctions,
+        aghataNotes: scan.aghataNotes,
+        matchPercent,
+        yatiPositions: [],
+        yatiType: "akshara",
+        status: "match",
+        statusLabel: "मुक्तछंद लय",
+        expectedLabel: "कोणतेही ठराविक अक्षर–मात्रा बंधन नाही",
+        actualLabel,
+        aksharaChecks: null,
+        yatiChecks,
+        avartanChecks,
+        lineMatchReasons: matchReasons,
+        lineMismatchReasons: mismatchReasons,
+      };
+    }
+
+    if (meter.matchType === "pattern") {
+      const target = pickClosestPattern(meter, scan, lineIdx);
+      const expectedLg = target.map((w) => (w === 2 ? "गा" : "ल")).join(" ");
+      expectedLabel = `${toMarathiDigits(target.length)} अक्षरे (${expectedLg})`;
+      aksharaChecks = scan.weights.map((w, idx) => {
+        if (idx >= target.length) {
+          return {
+            index: idx,
+            expectedWeight: null,
+            actualWeight: w,
+            matched: false,
+            relaxedAntya: false,
+            explanation: `${toMarathiDigits(idx + 1)}वे अक्षर जास्त आहे — या वृत्तात फक्त ${toMarathiDigits(
+              target.length
+            )} अक्षरे हवीत.`,
+          };
+        }
+        const exp = target[idx];
+        const exact = w === exp;
+        const isLast = idx === target.length - 1 && scan.weights.length === target.length;
+        const relaxedAntya = !exact && isLast && Boolean(meter.allowAntyaGuru);
+        let explanation = "";
+        if (exact) {
+          explanation = `${toMarathiDigits(idx + 1)}व्या स्थानी ‘${
+            exp === 2 ? "गा" : "ल"
+          }’ हवे होते आणि येथे ‘${w === 2 ? "गा" : "ल"}’ च आले — म्हणून बरोबर जुळले.`;
+        } else if (relaxedAntya) {
+          explanation = `शेवटच्या स्थानी ‘${exp === 2 ? "गा" : "ल"}’ अपेक्षित होते, पण येथे ‘${
+            w === 2 ? "गा" : "ल"
+          }’ आले आहे; पादान्त सवलतीमुळे हे चालून जाते.`;
+        } else {
+          explanation = `${toMarathiDigits(idx + 1)}व्या स्थानी ${formatWeightWord(
+            exp
+          )} हवे होते, पण येथे ${formatWeightWord(w)} आले आहे.`;
+        }
+        return {
+          index: idx,
+          expectedWeight: exp,
+          actualWeight: w,
+          matched: exact || relaxedAntya,
+          relaxedAntya,
+          explanation,
+        };
+      });
+
+      const exactCount = aksharaChecks.filter(
+        (c) => c.expectedWeight !== null && c.actualWeight === c.expectedWeight
+      ).length;
+      const badPositions = aksharaChecks
+        .filter((c) => !c.matched && c.expectedWeight !== null)
+        .map((c) => toMarathiDigits(c.index + 1));
+      const relaxedLast = aksharaChecks.some((c) => c.relaxedAntya);
+
+      if (scan.totalAksharas === target.length) {
+        matchReasons.push(
+          `अक्षरसंख्या बरोबर ${toMarathiDigits(target.length)} अक्षरे आहे.`
+        );
+      } else if (scan.totalAksharas > target.length) {
+        mismatchReasons.push(
+          `या ओळीत ${toMarathiDigits(target.length)} ऐवजी ${toMarathiDigits(
+            scan.totalAksharas
+          )} अक्षरे आहेत (${toMarathiDigits(scan.totalAksharas - target.length)} अक्षर जास्त).`
+        );
+      } else {
+        mismatchReasons.push(
+          `या ओळीत ${toMarathiDigits(target.length)} ऐवजी ${toMarathiDigits(
+            scan.totalAksharas
+          )} अक्षरे आहेत (${toMarathiDigits(target.length - scan.totalAksharas)} अक्षर कमी).`
+        );
+      }
+
+      if (badPositions.length === 0 && scan.totalAksharas === target.length) {
+        matchReasons.push(
+          relaxedLast
+            ? "सर्व अक्षरांचा लघु–गुरु क्रम जुळतो (शेवटच्या अक्षरास पादान्त सवलत लागू)."
+            : "सर्व अक्षरांचा लघु–गुरु क्रम अचूक जुळतो."
+        );
+      } else if (badPositions.length > 0) {
+        if (exactCount > 0) {
+          matchReasons.push(
+            `${toMarathiDigits(target.length)} पैकी ${toMarathiDigits(
+              exactCount
+            )} अक्षरांचे लघु–गुरु स्थान जुळते.`
+          );
+        }
+        mismatchReasons.push(
+          `${badPositions.join(", ")}व्या अक्षरावर अपेक्षित लघु–गुरु क्रम जुळत नाही.`
+        );
+      }
+
+      if (meter.yati && meter.yati.length > 0) {
+        for (const y of meter.yati) {
+          if (y < scan.totalAksharas) {
+            const ok = scan.wordEndAksharas.has(y);
+            yatiChecks.push({
+              position: y,
+              unit: "अक्षर",
+              respected: ok,
+              explanation: ok
+                ? `${toMarathiDigits(y)}व्या अक्षरावर शब्द पूर्ण होतो — यति (थांबा) अचूक पाळला गेला.`
+                : `${toMarathiDigits(y)}व्या अक्षरावर शब्द अर्धवट तुटतो — येथे यतिभंग झाला आहे.`,
+            });
+            if (ok) {
+              matchReasons.push(`${toMarathiDigits(y)}व्या अक्षरावर यति (विराम) पाळली गेली.`);
+            } else {
+              mismatchReasons.push(`${toMarathiDigits(y)}व्या अक्षरावर शब्द न संपल्यामुळे यतिभंग होतो.`);
+            }
+          }
+        }
+      }
+    } else if (meter.matchType === "anushtup") {
+      const isDouble = scan.totalAksharas >= 12;
+      const targetLen = isDouble ? 16 : 8;
+      expectedLabel = isDouble
+        ? "१६ अक्षरे (८ + ८ श्लोक चरण)"
+        : "८ अक्षरे (५वे लघू, ६वे गुरू)";
+      if (scan.totalAksharas === 8 || scan.totalAksharas === 16) {
+        matchReasons.push(`अक्षरसंख्या अचूक ${toMarathiDigits(scan.totalAksharas)} आहे.`);
+        const slices =
+          scan.totalAksharas === 16
+            ? [
+                { offset: 0, even: false },
+                { offset: 8, even: true },
+              ]
+            : [{ offset: 0, even: lineIdx % 2 === 1 }];
+        aksharaChecks = scan.weights.map((w, idx) => ({
+          index: idx,
+          expectedWeight: null,
+          actualWeight: w,
+          matched: true,
+          relaxedAntya: false,
+          explanation: `${toMarathiDigits(idx + 1)}व्या अक्षरावर बंधन नाही (${formatWeightWord(w)}).`,
+        }));
+        for (const sl of slices) {
+          const rules = [
+            { pos: sl.offset + 4, exp: 1, label: "५वे अक्षर लघू" },
+            { pos: sl.offset + 5, exp: 2, label: "६वे अक्षर गुरू" },
+            {
+              pos: sl.offset + 6,
+              exp: sl.even ? 1 : 2,
+              label: sl.even ? "सम चरणात ७वे लघू" : "विषम चरणात ७वे गुरू",
+            },
+          ];
+          for (const r of rules) {
+            const actual = scan.weights[r.pos];
+            const ok = actual === r.exp;
+            aksharaChecks[r.pos] = {
+              index: r.pos,
+              expectedWeight: r.exp,
+              actualWeight: actual,
+              matched: ok,
+              relaxedAntya: false,
+              explanation: ok
+                ? `अनुष्टुप नियमानुसार ${r.label} हवे — येथे तसेच आले (जुळले).`
+                : `अनुष्टुप नियमानुसार ${r.label} हवे होते, पण येथे ${formatWeightWord(actual)} आले.`,
+            };
+            if (ok) {
+              matchReasons.push(`${r.label} हा नियम पाळला गेला.`);
+            } else {
+              mismatchReasons.push(`${r.label} अपेक्षित होते, पण जुळले नाही.`);
+            }
+          }
+        }
+        if (scan.totalAksharas === 16) {
+          const ok = scan.wordEndAksharas.has(8);
+          yatiChecks.push({
+            position: 8,
+            unit: "अक्षर",
+            respected: ok,
+            explanation: ok
+              ? "८व्या अक्षरावर पहिला चरण पूर्ण होतो (यति बरोबर)."
+              : "८व्या अक्षरावर शब्द पूर्ण होत नसल्याने चरण विभाजन तुटते.",
+          });
+        }
+      } else {
+        mismatchReasons.push(
+          `अनुष्टुप चरणासाठी ${toMarathiDigits(targetLen)} अक्षरे हवीत, पण येथे ${toMarathiDigits(
+            scan.totalAksharas
+          )} अक्षरे आहेत.`
+        );
+      }
+    } else if (meter.matchType === "matra") {
+      const targetInfo = getMatraLineTarget(meter, scan, lineIdx);
+      const targetMatras = targetInfo.target;
+      expectedLabel = `${toMarathiDigits(targetMatras)} मात्रा`;
+      const diff = scan.totalMatras - targetMatras;
+      if (diff === 0) {
+        matchReasons.push(`ओळीतील एकूण मात्रा बरोबर ${toMarathiDigits(targetMatras)} आहेत.`);
+      } else if (diff > 0) {
+        mismatchReasons.push(
+          `${toMarathiDigits(targetMatras)} ऐवजी ${toMarathiDigits(
+            scan.totalMatras
+          )} मात्रा आहेत (${toMarathiDigits(diff)} मात्रा जास्त).`
+        );
+      } else {
+        mismatchReasons.push(
+          `${toMarathiDigits(targetMatras)} ऐवजी ${toMarathiDigits(
+            scan.totalMatras
+          )} मात्रा आहेत (${toMarathiDigits(-diff)} मात्रा कमी).`
+        );
+      }
+
+      if (!targetInfo.shortMode && meter.avartan && Math.abs(diff) <= 1) {
+        let pos = 0;
+        let brokenAt = [];
+        for (let g = 0; g < meter.avartan.length - 1; g += 1) {
+          pos += meter.avartan[g];
+          if (pos < scan.totalMatras) {
+            const aligned = scan.matraPrefixSums.has(pos);
+            avartanChecks.push({
+              position: pos,
+              aligned,
+              explanation: aligned
+                ? `${toMarathiDigits(pos)}व्या मात्रेवर तालगट (आवर्तन) स्वच्छ पूर्ण होतो.`
+                : `${toMarathiDigits(pos)}व्या मात्रेवर गुरू अक्षर मधोमध विभागले गेले आहे (आवर्तन तुटले).`,
+            });
+            if (!aligned) brokenAt.push(toMarathiDigits(pos));
+          }
+        }
+        if (avartanChecks.length > 0 && brokenAt.length === 0) {
+          matchReasons.push(
+            `तालगट / आवर्तन (${meter.avartan.map(toMarathiDigits).join("+")}) बरोबर जुळतात.`
+          );
+        } else if (brokenAt.length > 0) {
+          mismatchReasons.push(
+            `${brokenAt.join(", ")}व्या मात्रेवर गुरू अक्षरामुळे तालगट (आवर्तन) तुटतो.`
+          );
+        }
+      }
+
+      if (!targetInfo.shortMode && meter.yati && Math.abs(diff) <= 1) {
+        for (const y of meter.yati) {
+          if (y < scan.totalMatras) {
+            const wordOk = scan.wordEndMatras.has(y);
+            const prefixOk = scan.matraPrefixSums.has(y);
+            yatiChecks.push({
+              position: y,
+              unit: "मात्रा",
+              respected: wordOk,
+              explanation: wordOk
+                ? `${toMarathiDigits(y)}व्या मात्रेवर शब्द पूर्ण होतो — यति (थांबा) अचूक जुळली.`
+                : prefixOk
+                ? `${toMarathiDigits(y)}व्या मात्रेवर अक्षर संपते, पण शब्द अर्धवट असल्याने सौम्य यतिभंग होतो.`
+                : `${toMarathiDigits(y)}व्या मात्रेवर गुरू अक्षर मधेच येत असल्याने यतिभंग झाला आहे.`,
+            });
+            if (wordOk) {
+              matchReasons.push(`${toMarathiDigits(y)}व्या मात्रेवर शब्दविराम (यति) जुळला.`);
+            } else {
+              mismatchReasons.push(`${toMarathiDigits(y)}व्या मात्रेवर शब्द पूर्ण होत नसल्याने यतिभंग.`);
+            }
+          }
+        }
+      }
+    } else if (meter.matchType === "chhand") {
+      if (meter.chhandKind === "motha_abhang") {
+        const target =
+          totalLines >= 4 && totalLines % 4 === 0
+            ? meter.charanaAksharas[lineIdx % 4]
+            : meter.pairAksharas[lineIdx % 2];
+        expectedLabel = `${toMarathiDigits(target)} अक्षरे`;
+        if (scan.totalAksharas === target) {
+          matchReasons.push(`या चरणात अचूक ${toMarathiDigits(target)} अक्षरे आहेत.`);
+        } else {
+          mismatchReasons.push(
+            `या चरणात ${toMarathiDigits(target)} ऐवजी ${toMarathiDigits(
+              scan.totalAksharas
+            )} अक्षरे आहेत.`
+          );
+        }
+      } else if (meter.chhandKind === "lahan_abhang") {
+        expectedLabel = "८ अक्षरे";
+        if (scan.totalAksharas === 8) {
+          matchReasons.push("या चरणात अचूक ८ अक्षरे आहेत.");
+        } else {
+          mismatchReasons.push(
+            `लहान अभंगासाठी ८ ऐवजी ${toMarathiDigits(scan.totalAksharas)} अक्षरे आहेत.`
+          );
+        }
+      } else if (meter.chhandKind === "ghanakshari") {
+        const target = meter.aksharaCount || 31;
+        expectedLabel = `${toMarathiDigits(target)} अक्षरे`;
+        if (scan.totalAksharas === target) {
+          matchReasons.push(`अक्षरसंख्या बरोबर ${toMarathiDigits(target)} आहे.`);
+        } else {
+          mismatchReasons.push(
+            `${toMarathiDigits(target)} ऐवजी ${toMarathiDigits(scan.totalAksharas)} अक्षरे आहेत.`
+          );
+        }
+        if (meter.yati) {
+          for (const y of meter.yati) {
+            if (y < scan.totalAksharas) {
+              const ok = scan.wordEndAksharas.has(y);
+              yatiChecks.push({
+                position: y,
+                unit: "अक्षर",
+                respected: ok,
+                explanation: ok
+                  ? `${toMarathiDigits(y)}व्या अक्षरावर शब्द पूर्ण होतो (यति बरोबर).`
+                  : `${toMarathiDigits(y)}व्या अक्षरावर शब्द तुटल्याने यतिभंग होतो.`,
+              });
+              if (ok) {
+                matchReasons.push(`${toMarathiDigits(y)}व्या अक्षरावर यति जुळली.`);
+              } else {
+                mismatchReasons.push(`${toMarathiDigits(y)}व्या अक्षरावर यतिभंग.`);
+              }
+            }
+          }
+        }
+        if (meter.requireAntyaGuru && scan.weights.length > 0) {
+          const isGuru = scan.weights[scan.weights.length - 1] === 2;
+          if (isGuru) {
+            matchReasons.push("शेवटचे अक्षर गुरू (गा) असल्याने मनहरण घनाक्षरीचा नियम पाळला गेला.");
+          } else {
+            mismatchReasons.push("मनहरण घनाक्षरीत शेवटचे अक्षर गुरू हवे, येथे लघू आले आहे.");
+          }
+        }
+      } else {
+        const pos = lineIdx % 4;
+        const minAk = pos < 3 ? 6 : 3;
+        const maxAk = pos < 3 ? 9 : 6;
+        expectedLabel = `${toMarathiDigits(minAk)}–${toMarathiDigits(maxAk)} अक्षरे`;
+        if (scan.totalAksharas >= minAk && scan.totalAksharas <= maxAk) {
+          matchReasons.push(
+            `ओवीच्या ${toMarathiDigits(pos + 1)}थ्या चरणासाठी ${toMarathiDigits(
+              scan.totalAksharas
+            )} अक्षरे योग्य मर्यादेत आहेत.`
+          );
+        } else {
+          mismatchReasons.push(
+            `ओवीच्या ${toMarathiDigits(pos + 1)}थ्या चरणात ${expectedLabel} अपेक्षित, येथे ${toMarathiDigits(
+              scan.totalAksharas
+            )} अक्षरे आहेत.`
+          );
+        }
+      }
+    }
+
+    const hasYatiBreak = yatiChecks.some((y) => !y.respected);
+    const hasAvartanBreak = avartanChecks.some((a) => !a.aligned);
+    let status = "mismatch";
+    let statusLabel = "जुळले नाही";
+    if (mismatchReasons.length === 0 && !hasYatiBreak && !hasAvartanBreak && chosen.matchScore >= 0.99) {
+      status = "match";
+      statusLabel = "पूर्ण जुळले";
+    } else if (chosen.matchScore >= 0.9 && mismatchReasons.length === 0) {
+      status = "match";
+      statusLabel = "सवलतीसह जुळले";
+    } else if (chosen.matchScore >= 0.5) {
+      status = "partial";
+      statusLabel = "अंशत: जुळले";
+    }
+
+    return {
+      lineIndex: lineIdx,
+      rawText,
+      aksharas: scan.aksharas,
+      weights: scan.weights,
+      totalAksharas: scan.totalAksharas,
+      totalMatras: scan.totalMatras,
+      words: scan.chosenWords,
+      junctions: scan.chosenJunctions,
+      aghataNotes: scan.aghataNotes,
+      matchPercent,
+      yatiPositions: meter.yati || [],
+      yatiType: meter.matchType === "matra" ? "matra" : "akshara",
+      status,
+      statusLabel,
+      expectedLabel,
+      actualLabel,
+      aksharaChecks,
+      yatiChecks,
+      avartanChecks,
+      lineMatchReasons: matchReasons,
+      lineMismatchReasons: mismatchReasons,
+    };
+  }
+
+  function buildMeterDiagnostics(evalRes, tokenizedLines, structure) {
+    const { meter, chosenLineScans, exactLines, totalLines, avgMatch } = evalRes;
+    const lines = tokenizedLines.map((line, idx) =>
+      buildLineDiagnostics(meter, chosenLineScans[idx], idx, line.rawText, totalLines)
+    );
+
+    const matchPoints = [];
+    const mismatchPoints = [];
+    const ruleSummary = meter.description || meter.ganaInfo || "";
+
+    if (meter.id === "muktachhand") {
+      matchPoints.push(
+        "ओळींमधील अक्षरसंख्या व मात्रा वेगवेगळ्या असल्याने ही रचना मुक्तछंदात मोडते."
+      );
+      return {
+        ruleSummary,
+        matchPoints,
+        mismatchPoints,
+        matchedLineCount: lines.length,
+        unmatchedLineCount: 0,
+        lines,
+      };
+    }
+
+    const fullMatches = lines.filter((l) => l.status === "match").length;
+    const partialLines = lines.filter((l) => l.status === "partial").length;
+    const badLines = lines.filter((l) => l.status === "mismatch").length;
+
+    if (fullMatches > 0) {
+      matchPoints.push(
+        `${toMarathiDigits(totalLines)} पैकी ${toMarathiDigits(
+          fullMatches
+        )} ${fullMatches === 1 ? "ओळ" : "ओळी"} या वृत्ताच्या नियमांशी थेट जुळतात (सरासरी ${toMarathiDigits(
+          Math.round(avgMatch * 100)
+        )}%).`
+      );
+    } else if (exactLines > 0) {
+      matchPoints.push(
+        `${toMarathiDigits(totalLines)} पैकी ${toMarathiDigits(exactLines)} ओळी मूळ मापाशी जुळतात.`
+      );
+    }
+
+    if (partialLines > 0) {
+      mismatchPoints.push(
+        `${toMarathiDigits(partialLines)} ${partialLines === 1 ? "ओळीत" : "ओळींत"} काही अक्षरे किंवा मात्रा जुळतात, पण किरकोळ विसंगती आहे.`
+      );
+    }
+    if (badLines > 0) {
+      mismatchPoints.push(
+        `${toMarathiDigits(badLines)} ${badLines === 1 ? "ओळ" : "ओळी"} या वृत्ताच्या रचनेशी जुळत नाहीत.`
+      );
+    }
+
+    // Aggregate per-line mismatches clearly (limit to concise readable bullets)
+    lines.forEach((line) => {
+      for (const msg of line.lineMismatchReasons) {
+        mismatchPoints.push(`ओळ ${toMarathiDigits(line.lineIndex + 1)}: ${msg}`);
+      }
+    });
+
+    if (meter.category === "ghazal") {
+      if (structure.hasMatla && !structure.isMonorhymeStanza) {
+        matchPoints.push("पहिल्या दोन ओळींत यमक (मतला) असल्यामुळे गझल स्वरूप जुळते.");
+      } else if (totalLines >= 2 && !structure.hasMatla && structure.ghazalRhymeRatio < 0.5) {
+        mismatchPoints.push("गझलेचा मतला किंवा सम ओळींतील काफिया यमक आढळले नाही.");
+      }
+      if (!structure.isEvenLines && totalLines > 1) {
+        mismatchPoints.push("गझलेत सहसा सम संख्येच्या ओळी (दोन ओळींचा शेर) असतात.");
+      }
+    } else if (meter.category === "aksharaganavrutta") {
+      if (structure.isMonorhymeStanza) {
+        matchPoints.push("सर्व ओळींत श्लोकासारखे सलग यमक आढळते.");
+      }
+    } else if (meter.category === "chhand") {
+      if (meter.chhandKind === "motha_abhang") {
+        if (structure.abhangRhymeRatio >= 0.5) {
+          matchPoints.push("दुसऱ्या व तिसऱ्या चरणावर अभंगाचे यमक जुळते.");
+        } else if (totalLines >= 4) {
+          mismatchPoints.push("मोठ्या अभंगात २ऱ्या व ३ऱ्या चरणावर यमक अपेक्षित असते.");
+        }
+      } else if (meter.chhandKind === "ovi") {
+        if (structure.oviRhymeRatio >= 0.5) {
+          matchPoints.push("ओवीतील पहिल्या तीन चरणांत यमक जुळते.");
+        } else if (totalLines >= 4) {
+          mismatchPoints.push("ओवीच्या पहिल्या तीन चरणांत समान यमक अपेक्षित असते.");
+        }
+      }
+    }
+
+    if (meter.stanzaLines && (totalLines < meter.stanzaLines || totalLines % meter.stanzaLines !== 0)) {
+      mismatchPoints.push(
+        `या रचनेत ${toMarathiDigits(meter.stanzaLines)} ओळींचे कडवे अपेक्षित असते (सध्या ${toMarathiDigits(
+          totalLines
+        )} ओळी आहेत).`
+      );
+    }
+
+    return {
+      ruleSummary,
+      matchPoints,
+      mismatchPoints,
+      matchedLineCount: fullMatches,
+      unmatchedLineCount: totalLines - fullMatches,
+      lines,
+    };
+  }
+
   /**
    * Generates Marathi explanation bullets ("इंजिनचे विचारप्रक्रिया") for a candidate meter.
    */
@@ -980,41 +1576,44 @@
 
     const filteredRanked = ranked.filter((r) => r.prob > 50).slice(0, 5);
     const displayRanked = filteredRanked.length > 0 ? filteredRanked : ranked.slice(0, 1);
+    const shownIds = new Set(displayRanked.map((r) => r.ev.meter.id));
 
-    const topMeters = displayRanked.map(({ ev, prob }) => ({
-      id: ev.meter.id,
-      name: ev.meter.name,
-      category: ev.meter.category,
-      categoryLabel: ev.meter.categoryLabel,
-      probability: prob,
-      avgMatch: Math.round(ev.avgMatch * 100),
-      exactLines: ev.exactLines,
-      totalLines: ev.totalLines,
-      ganaInfo: ev.meter.ganaInfo || "",
-      description: ev.meter.description || "",
-      explanation: buildExplanation(ev, structure),
-    }));
+    const nearMissRanked = evaluations
+      .filter((ev) => !shownIds.has(ev.meter.id))
+      .slice(0, 3)
+      .map((ev) => ({
+        ev,
+        prob: Math.min(100, Math.max(0, Math.round(ev.avgMatch * 100))),
+      }));
+
+    const formatMeterResult = ({ ev, prob }) => {
+      const diag = buildMeterDiagnostics(ev, tokenizedLines, structure);
+      return {
+        id: ev.meter.id,
+        name: ev.meter.name,
+        category: ev.meter.category,
+        categoryLabel: ev.meter.categoryLabel,
+        probability: prob,
+        avgMatch: Math.round(ev.avgMatch * 100),
+        exactLines: ev.exactLines,
+        totalLines: ev.totalLines,
+        ganaInfo: ev.meter.ganaInfo || "",
+        description: ev.meter.description || "",
+        explanation: buildExplanation(ev, structure),
+        ruleSummary: diag.ruleSummary,
+        matchPoints: diag.matchPoints,
+        mismatchPoints: diag.mismatchPoints,
+        matchedLineCount: diag.matchedLineCount,
+        unmatchedLineCount: diag.unmatchedLineCount,
+        lines: diag.lines,
+      };
+    };
+
+    const topMeters = displayRanked.map(formatMeterResult);
+    const nearMissMeters = nearMissRanked.map(formatMeterResult);
 
     // Line-by-line details aligned to the #1 candidate
-    const primaryEval = displayRanked[0].ev;
-    const lines = tokenizedLines.map((line, idx) => {
-      const chosen = primaryEval.chosenLineScans[idx];
-      const scan = chosen.scan;
-      return {
-        lineIndex: idx,
-        rawText: line.rawText,
-        aksharas: scan.aksharas,
-        weights: scan.weights,
-        totalAksharas: scan.totalAksharas,
-        totalMatras: scan.totalMatras,
-        words: scan.chosenWords,
-        junctions: scan.chosenJunctions,
-        aghataNotes: scan.aghataNotes,
-        matchPercent: Math.round(chosen.matchScore * 100),
-        yatiPositions: primaryEval.meter.yati || [],
-        yatiType: primaryEval.meter.matchType === "matra" ? "matra" : "akshara",
-      };
-    });
+    const lines = topMeters[0].lines;
 
     const totalWords = tokenizedLines.reduce((s, l) => s + l.words.length, 0);
     const overrideCount = Object.keys(overrides).length;
@@ -1026,6 +1625,7 @@
       overrideCount,
       structure,
       topMeters,
+      nearMissMeters,
       lines,
     };
   }

@@ -135,4 +135,14 @@ test("non-Devanagari or empty input returns invalid result cleanly", () => {
   assert.equal(analyzeWord("hello").valid, false);
 });
 
+test("every candidate includes easy Marathi per-akshara reasons", () => {
+  const res = analyzeWord("कविता");
+  assert.equal(res.candidates[0].reasons.length, 3);
+  assert.ok(res.candidates[0].reasons[2].includes("दीर्घ"));
+
+  const satya = analyzeWord("सत्य");
+  assert.equal(satya.candidates[0].reasons.length, 2);
+  assert.ok(satya.candidates[0].reasons[0].includes("आघात"));
+});
+
 console.log("All prosody tests passed.");

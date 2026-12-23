@@ -93,7 +93,7 @@
     <section id="output-section" class="card output-card" aria-live="polite" hidden>
       <div class="card-header">
         <h2 class="card-title">संभाव्य वृत्त व विश्लेषण</h2>
-        <span id="kavya-summary-badge" class="status-badge"></span>
+        <button type="button" id="kavya-summary-badge" class="status-badge is-clickable" title="तपशील पाहण्यासाठी क्लिक करा"></button>
       </div>
 
       <div id="kavya-error-box" class="output-body" hidden>
@@ -106,22 +106,23 @@
             <h3 class="result-heading">संभाव्य वृत्ते / बहर (पूर्ण काव्यावरून)</h3>
             <span id="kavya-meta-pill" class="meta-pill"></span>
           </div>
+          <p class="interactive-hint">कोणत्याही जुळलेल्या किंवा न जुळलेल्या वृत्तावर, ओळीवर, शब्दावर किंवा अक्षरावर क्लिक करून सोप्या भाषेत कारण पहा.</p>
           <div id="meter-list" class="meter-list"></div>
-        </div>
-
-        <div class="result-block">
-          <div class="result-block-head">
-            <h3 class="result-heading">इंजिनची विचारप्रक्रिया (का निवडले?)</h3>
+          <div id="unmatched-section" class="unmatched-section" hidden>
+            <button type="button" id="toggle-unmatched-btn" class="unmatched-toggle" aria-expanded="false">
+              <span>इतर न जुळलेली / जवळची वृत्ते पहा (का जुळले नाही?)</span>
+              <span class="toggle-arrow" aria-hidden="true">▾</span>
+            </button>
+            <div id="unmatched-meter-list" class="meter-list unmatched-meter-list" hidden></div>
           </div>
-          <ul id="explanation-list" class="explanation-list"></ul>
         </div>
 
         <div class="result-block">
           <div class="result-block-head">
-            <h3 class="result-heading">ओळीनुसार लघु–गुरु व आघात तपासणी</h3>
+            <h3 class="result-heading">ओळीनुसार जुळणी, लघु–गुरु व आघात तपासणी</h3>
             <div class="result-head-actions">
+              <span id="inspected-meter-pill" class="meta-pill"></span>
               <button type="button" id="reset-overrides-btn" class="btn-link" hidden>बदल रीसेट करा</button>
-              <span class="meta-pill">संदिग्ध शब्दावर क्लिक करून निवडा</span>
             </div>
           </div>
           <div id="line-list" class="line-list"></div>

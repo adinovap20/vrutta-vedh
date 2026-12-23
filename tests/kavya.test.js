@@ -352,4 +352,29 @@ test("identifies newly added Matravruttas & Chhands: अंजनीगीत, �
   assert.equal(resGhana.topMeters[0].probability, 100);
 });
 
+test("provides detailed clickable match/unmatch diagnostics per meter, line, yati, and akshara", () => {
+  // Deliberately break line 2 (wrong weight) and test diagnostics
+  const poemWithMismatch = [
+    "मना सज्जना भक्तिपंथेचि जावे",
+    "तरी श्रीहरी पाविजे काम करि", // 12 aksharas, mismatches at positions 11 and 12
+  ].join("\n");
+
+  const res = analyzeKavya(poemWithMismatch);
+  assert.equal(res.valid, true);
+  assert.ok(Array.isArray(res.nearMissMeters), "Expected nearMissMeters array");
+  const primary = res.topMeters[0];
+  assert.ok(Array.isArray(primary.matchPoints) && primary.matchPoints.length >= 1);
+  assert.ok(Array.isArray(primary.mismatchPoints));
+  assert.ok(Array.isArray(primary.lines) && primary.lines.length === 2);
+  assert.equal(primary.lines[0].status, "match");
+  assert.notEqual(primary.lines[1].status, "match");
+  assert.ok(primary.lines[1].lineMismatchReasons.length >= 1);
+
+  // Per-akshara checks exist on pattern meters with clear Marathi explanations
+  const line0 = res.lines[0];
+  assert.ok(Array.isArray(line0.aksharaChecks) && line0.aksharaChecks.length === 12);
+  assert.ok(line0.aksharaChecks.every((c) => c.matched && c.explanation.length > 0));
+  assert.ok(line0.words.every((w) => Array.isArray(w.reasons) && w.reasons.length === w.aksharas.length));
+});
+
 console.log("All kavya tests passed.");
