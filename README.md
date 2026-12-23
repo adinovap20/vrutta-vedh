@@ -1,35 +1,55 @@
 # वृत्तवेध (vrutta-vedh)
 
-A pure **HTML, CSS, and JavaScript** web tool (planned for GitHub Pages) for Marathi Ghazal writers and students. It will parse any Marathi ghazal and analyze it to identify probable *vruttas* (meters) along with details such as *matras*, *aksharas*, and *laghu–guru* patterns.
+A pure **HTML, CSS, and JavaScript** web tool for Marathi poets, ghazal writers, and students. It analyzes Marathi poetry (*kavya*, *ghazal*, *matravrutta*, *abhang*, *ovi*, and *shloka*) to identify probable *vruttas* and *bahars* along with *matras*, *aksharas*, *yati*, and *laghu–guru* patterns.
 
-> **Status:** Initial UI shell and repository setup. Analysis engine code will be added in upcoming sessions.
-
----
-
-## Goals
-
-- Pure HTML, CSS, and JavaScript with no build step and good runtime performance.
-- Hosted directly on GitHub Pages.
-- Account for Marathi prosodic ambiguity—especially around *jodaksharas* (conjuncts) and whether spoken pressure (*āghāta*) lengthens the preceding syllable—using probable/weighted matching rather than a single rigid Sanskrit-style scan.
+**Live Site:** [adinovap20.github.io/vrutta-vedh](https://adinovap20.github.io/vrutta-vedh/) · **Repository:** [github.com/adinovap20/vrutta-vedh](https://github.com/adinovap20/vrutta-vedh)
 
 ---
 
-## Repository Contents
+## Features
+
+- **Kavya Analyzer (`index.html`):** Paste any ghazal, poem, or stanza to get probable meter/bahar rankings with confidence scores, explanations of why each meter matched, and line-by-line *laghu–guru* scans.
+- **Ambiguity & Āghāta Handling:** Accounts for Marathi prosodic ambiguity around *jodaksharas* (conjuncts), soft conjuncts (*म्ह, न्ह, ल्ह, व्ह*), and rare cross-word *padānta āghāta*. Click any ambiguous word or junction pill to override its reading and re-score instantly.
+- **Word Checker (`word.html`):** Inspect any single Marathi word's *akshara* breakdown and ranked *laghu–guru* candidates.
+- **Learning Guide (`learn.html`):** Concise Marathi guide covering *laghu–guru*, *āghāta*, *yati*, *āvartan*, *aṣṭagaṇa* (*यमाताराजभानसलगा*), and a searchable/filterable dictionary of meters and bahars.
+- **Built-in Meter Database (50 entries):**
+  - 22 *Aksharaganavrutta* (अक्षरगणवृत्ते)
+  - 15 *Ghazal Bahar* (गझल बहर)
+  - 10 *Matravrutta* (मात्रावृत्ते)
+  - 3 *Abhang / Ovi* (छंद / अभंग–ओवी)
+  - Plus *Muktachhand* fallback detection
+- **Zero Build Step:** Static HTML/CSS/JS with light/dark theme support and responsive layout, deployed directly on GitHub Pages.
+
+---
+
+## Repository Structure
 
 ```text
 vrutta-vedh/
 ├── .github/
 │   └── workflows/
-│       └── deploy.yml      # GitHub Pages deployment
+│       └── deploy.yml        # GitHub Pages deployment
 ├── css/
-│   └── styles.css          # Lightweight responsive styles (light/dark)
+│   └── styles.css            # Responsive styles (light/dark)
 ├── js/
-│   └── main.js             # Basic UI wiring (no engine code yet)
+│   ├── kavya.js              # Full-poem meter matching & scoring engine
+│   ├── learn.js              # Learning guide filter & search UI
+│   ├── main.js               # Kavya analyzer UI & override handling
+│   ├── prosody.js            # Akshara splitting & laghu–guru candidate engine
+│   ├── theme.js              # Light/dark theme toggle
+│   ├── vrutta-db.js          # Meter, bahar, and chhand database (50 entries)
+│   └── word.js               # Word checker UI
+├── tests/
+│   ├── kavya.test.js         # Meter identification tests
+│   └── prosody.test.js       # Akshara & laghu–guru tests
 ├── .editorconfig
 ├── .gitignore
-├── index.html              # Basic semantic HTML5 page shell
+├── favicon.svg
+├── index.html                # Kavya analyzer page
+├── word.html                 # Word checker page
+├── learn.html                # Learning guide & meter dictionary
 ├── LICENSE
-├── Makefile                # Local dev server & basic check targets
+├── Makefile                  # Local server & check/test targets
 └── README.md
 ```
 
@@ -47,7 +67,7 @@ Then open `http://127.0.0.1:8000` in your browser. You can override the host or 
 make serve PORT=3000
 ```
 
-To run the basic file and syntax check:
+To verify required files, check JavaScript syntax, and run the test suite (requires Node.js):
 
 ```bash
 make check
@@ -57,11 +77,17 @@ make check
 
 ## GitHub Pages
 
-[.github/workflows/deploy.yml](.github/workflows/deploy.yml) deploys the site to GitHub Pages on pushes to `main`.
+[.github/workflows/deploy.yml](.github/workflows/deploy.yml) deploys the static site to GitHub Pages on pushes to `main`.
 
 To enable it in GitHub:
 1. Go to **Settings → Pages**.
 2. Under **Build and deployment → Source**, select **GitHub Actions**.
+
+---
+
+## Acknowledgements
+
+- **Google Antigravity** was used to help with writing the code for this project.
 
 ---
 
